@@ -81,13 +81,35 @@ export async function processInboxForUser(userId: string): Promise<ProcessResult
 
     // Get all sent emails that need checking (no reply yet, followup due)
     const now = new Date().toISOString();
-    const { data: sentEmails } = await supabase
+    console.log(`[Inbox Check] Checking for emails due before: ${now}`);
+
+    // Debug: Check if any emails exist at all for this user
+    const { count: totalEmails } = await supabase
+        .from('sent_emails')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', userId);
+
+    console.log(`[Inbox Check] Total sent emails for user: ${totalEmails}`);
+
+    const { data: sentEmails, error } = await supabase
         .from('sent_emails')
         .select('*, prospect:prospects(*)')
         .eq('user_id', userId)
         .is('replied_at', null)
         .lte('followup_due_at', now)
         .order('sent_at', { ascending: true });
+
+    if (error) {
+        console.error('[Inbox Check] Error fetching sent emails:', error);
+        return result;
+    }
+
+    console.log(`[Inbox Check] Found ${sentEmails?.length || 0} emails due for follow-up`);
+    if (sentEmails && sentEmails.length > 0) {
+        sentEmails.forEach(e => {
+            console.log(`- Due: ${e.followup_due_at}, Subject: ${e.subject}`);
+        });
+    }
 
     if (!sentEmails || sentEmails.length === 0) {
         return result;

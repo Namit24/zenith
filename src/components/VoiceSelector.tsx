@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { VOICE_OPTIONS } from "@/lib/services/audio-email";
+import { speak } from "@/lib/services/elevenlabs";
 
 interface VoiceSelectorProps {
     selectedVoiceId: string;
@@ -11,29 +12,24 @@ interface VoiceSelectorProps {
 
 export function VoiceSelector({ selectedVoiceId, onSelect }: VoiceSelectorProps) {
     const [playingId, setPlayingId] = useState<string | null>(null);
-    const audioRef = useRef<HTMLAudioElement | null>(null);
 
-    const playPreview = (voice: typeof VOICE_OPTIONS[0]) => {
-        // Stop current audio if playing
-        if (audioRef.current) {
-            audioRef.current.pause();
-            audioRef.current = null;
-        }
-
+    const playPreview = async (voice: typeof VOICE_OPTIONS[0]) => {
         if (playingId === voice.id) {
-            setPlayingId(null);
+            // Logic to stop would go here if we had a handle on the audio context
+            // For now, simpler to just let it finish short clip
             return;
         }
 
-        const audio = new Audio(voice.previewUrl);
-        audioRef.current = audio;
         setPlayingId(voice.id);
 
-        audio.play();
-        audio.onended = () => {
+        // Dynamic preview using our TTS API
+        try {
+            await speak("This is my voice", { voiceId: voice.id });
+        } catch (e) {
+            console.error("Preview failed", e);
+        } finally {
             setPlayingId(null);
-            audioRef.current = null;
-        };
+        }
     };
 
     return (
@@ -69,9 +65,10 @@ export function VoiceSelector({ selectedVoiceId, onSelect }: VoiceSelectorProps)
                                 e.stopPropagation();
                                 playPreview(voice);
                             }}
-                            className="ml-2"
+                            className="ml-2 min-w-[100px]"
+                            disabled={playingId !== null && playingId !== voice.id}
                         >
-                            {playingId === voice.id ? "⏹️" : "▶️"} Preview
+                            {playingId === voice.id ? "🔊 Playing..." : "▶️ Preview"}
                         </Button>
                     </div>
                 ))}

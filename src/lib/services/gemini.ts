@@ -23,9 +23,10 @@ export async function generateSearchStrategy(query: string): Promise<SearchStrat
 Available platforms: linkedin, twitter, instagram, github, peerlist, dribbble, behance, medium, producthunt, threads, bluesky.
 
 Determine the SINGLE BEST platform for this specific role/persona.
-- Developers -> GitHub
+- Developers/Engineers -> LinkedIn (PRIORITIZED over GitHub for employment/professional outreach)
+- Open Source Contributors -> GitHub
 - Designers -> Dribbble or Behance
-- Founders/VCs/Tech Twitter -> Twitter or Bluesky
+- Founders/VCs/Tech Twitter -> Twitter(X) or Bluesky, Twitter(X) is more likely to find founders/vcs
 - Corporate/Enterprise/Sales -> LinkedIn
 - Creators/Influencers -> Instagram or Threads
 - Writers/Bloggers -> Medium
