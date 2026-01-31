@@ -1,0 +1,60 @@
+{
+  "name": "catalyst-sdk",
+  "version": "0.1.0",
+  "description": "AI-powered outbound prospect finder - Generate Google dorks, find emails, and craft personalized outreach",
+  "main": "dist/index.js",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts --format cjs,esm --dts --clean",
+    "dev": "tsup src/index.ts --format cjs,esm --dts --watch",
+    "test": "vitest",
+    "test:live": "tsx test/example.ts",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "outbound",
+    "prospecting",
+    "google-dorks",
+    "email-finder",
+    "hunter",
+    "serpapi",
+    "gemini",
+    "ai",
+    "sales",
+    "lead-generation"
+  ],
+  "author": "Namit",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/namit/catalyst-sdk"
+  },
+  "homepage": "https://github.com/namit/catalyst-sdk#readme",
+  "bugs": {
+    "url": "https://github.com/namit/catalyst-sdk/issues"
+  },
+  "dependencies": {
+    "@google/generative-ai": "^0.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "tsup": "^8.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^1.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
