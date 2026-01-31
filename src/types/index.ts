@@ -2,7 +2,7 @@
 // Zenith Catalyst - Type Definitions
 // ==============================================================================
 
-export type Platform = 'linkedin' | 'twitter' | 'instagram' | 'github' | 'peerlist';
+export type Platform = 'linkedin' | 'twitter' | 'instagram' | 'github' | 'peerlist' | 'dribbble' | 'behance' | 'medium' | 'producthunt' | 'threads' | 'bluesky';
 
 export type CampaignStatus = 'pending' | 'searching' | 'completed' | 'failed';
 
@@ -107,7 +107,7 @@ export const PLATFORM_CONFIGS: Record<Platform, PlatformConfig> = {
     linkedin: {
         name: 'LinkedIn',
         icon: 'linkedin',
-        supportsDeeplink: true,
+        supportsDeeplink: false, // User requested clipboard for LinkedIn
         deeplinkTemplate: 'https://www.linkedin.com/messaging/thread/new/?recipient={username}',
         profileUrlPattern: /linkedin\.com\/in\/([^\/\?]+)/,
     },
@@ -121,7 +121,8 @@ export const PLATFORM_CONFIGS: Record<Platform, PlatformConfig> = {
     instagram: {
         name: 'Instagram',
         icon: 'instagram',
-        supportsDeeplink: false,
+        supportsDeeplink: true, // User said Instagram accepts deep links
+        deeplinkTemplate: 'instagram://library?AssetPath={message}', // Fallback, usually mobile only
         profileUrlPattern: /instagram\.com\/([^\/\?]+)/,
     },
     github: {
@@ -135,5 +136,41 @@ export const PLATFORM_CONFIGS: Record<Platform, PlatformConfig> = {
         icon: 'peerlist',
         supportsDeeplink: false,
         profileUrlPattern: /peerlist\.io\/([^\/\?]+)/,
+    },
+    dribbble: {
+        name: 'Dribbble',
+        icon: 'dribbble',
+        supportsDeeplink: false,
+        profileUrlPattern: /dribbble\.com\/([^\/\?]+)/,
+    },
+    behance: {
+        name: 'Behance',
+        icon: 'behance',
+        supportsDeeplink: false,
+        profileUrlPattern: /behance\.net\/([^\/\?]+)/,
+    },
+    medium: {
+        name: 'Medium',
+        icon: 'medium',
+        supportsDeeplink: false,
+        profileUrlPattern: /medium\.com\/@?([^\/\?]+)/,
+    },
+    producthunt: {
+        name: 'Product Hunt',
+        icon: 'producthunt',
+        supportsDeeplink: false,
+        profileUrlPattern: /producthunt\.com\/@([^\/\?]+)/,
+    },
+    threads: {
+        name: 'Threads',
+        icon: 'threads',
+        supportsDeeplink: false,
+        profileUrlPattern: /threads\.net\/@([^\/\?]+)/,
+    },
+    bluesky: {
+        name: 'Bluesky',
+        icon: 'bluesky',
+        supportsDeeplink: false,
+        profileUrlPattern: /bsky\.app\/profile\/([^\/\?]+)/,
     },
 };
