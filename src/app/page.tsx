@@ -85,7 +85,7 @@ export default function Home() {
     }
   };
 
-  const saveAboutMe = async () => {
+  const saveProfile = async () => {
     if (!aboutMe.trim()) {
       toast.error("Please tell us about yourself");
       return;
@@ -95,7 +95,11 @@ export default function Home() {
       const res = await fetch("/api/user-info", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ about_me: aboutMe }),
+        body: JSON.stringify({
+          about_me: aboutMe,
+          email_mode: emailMode,
+          selected_voice_id: selectedVoiceId
+        }),
       });
       if (res.ok) {
         toast.success("Profile saved!");
@@ -173,8 +177,8 @@ export default function Home() {
               <div className="flex gap-2 p-1 bg-gray-100 rounded-lg w-fit">
                 <button
                   className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${emailMode === 'text'
-                      ? 'bg-white shadow text-gray-900'
-                      : 'text-gray-500 hover:text-gray-700'
+                    ? 'bg-white shadow text-gray-900'
+                    : 'text-gray-500 hover:text-gray-700'
                     }`}
                   onClick={() => setEmailMode('text')}
                 >
@@ -182,8 +186,8 @@ export default function Home() {
                 </button>
                 <button
                   className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${emailMode === 'audio'
-                      ? 'bg-white shadow text-blue-600'
-                      : 'text-gray-500 hover:text-gray-700'
+                    ? 'bg-white shadow text-blue-600'
+                    : 'text-gray-500 hover:text-gray-700'
                     }`}
                   onClick={() => setEmailMode('audio')}
                 >
