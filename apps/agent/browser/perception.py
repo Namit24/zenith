@@ -3,7 +3,7 @@ Perception - Extract structured data from pages using DOM and vision.
 """
 
 from typing import Optional
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -14,11 +14,7 @@ class PageState:
     title: str
     screenshot: Optional[bytes] = None
     dom_snapshot: Optional[str] = None
-    interactive_elements: list[dict] = None
-
-    def __post_init__(self):
-        if self.interactive_elements is None:
-            self.interactive_elements = []
+    interactive_elements: list[dict] = field(default_factory=list)
 
 
 async def extract_page_state(page) -> PageState:
