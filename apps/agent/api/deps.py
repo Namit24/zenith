@@ -1,17 +1,25 @@
+"""Application dependencies and settings."""
+
 from pydantic_settings import BaseSettings
 from functools import lru_cache
+from typing import Optional
 
 
 class Settings(BaseSettings):
-    """Application settings loaded from environment variables."""
+    """
+    Application settings loaded from environment variables.
+    
+    Required settings will fail fast on startup if not configured.
+    Optional settings have sensible defaults for development.
+    """
 
-    # Supabase
-    supabase_url: str = ""
-    supabase_service_key: str = ""
+    # Supabase - TODO: PROJECT SPB - These become required when Supabase is integrated
+    supabase_url: Optional[str] = None
+    supabase_service_key: Optional[str] = None
 
-    # LLM
-    gemini_api_key: str = ""
-    openai_api_key: str = ""
+    # LLM - Optional, falls back to demo mode if not set
+    gemini_api_key: Optional[str] = None
+    openai_api_key: Optional[str] = None
 
     # CORS
     cors_origins: str = "http://localhost:3000"

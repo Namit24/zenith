@@ -1,9 +1,17 @@
-import os
+"""
+FastAPI main application entrypoint.
+
+TODO: PROJECT SPB AUTH - Add authentication middleware:
+    from api.auth import verify_jwt_middleware
+    app.add_middleware(verify_jwt_middleware)
+"""
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
 from api.routes import campaigns, agent, stream
+from api.deps import get_settings
 
 
 @asynccontextmanager
@@ -21,10 +29,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS for frontend
+# Get settings from centralized config
+settings = get_settings()
+
+# CORS for frontend - using centralized settings
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:3000").split(","),
+    allow_origins=settings.cors_origins.split(","),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
