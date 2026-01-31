@@ -3,19 +3,18 @@
 // ==============================================================================
 
 import { createClient } from '@/lib/supabase/server';
-import { generateDorks, extractProfiles, generateEmail } from '@/lib/services/gemini';
+import { generateDorks, extractProfiles, generateEmail, generateSearchStrategy, extractCompanyDomain } from '@/lib/services/gemini';
 import { executeSearch } from '@/lib/services/serpapi';
 import { findEmail, splitName } from '@/lib/services/hunter';
 import { getTwitterNumericId } from '@/lib/services/twitter';
 import { sendEmail, refreshAccessToken } from '@/lib/services/gmail';
-import { Campaign, ExtractedProfile, Platform } from '@/types';
+import { Campaign, ExtractedProfile, Prospect, Platform } from '@/types';
 
 const PLATFORMS: Platform[] = ['linkedin', 'twitter', 'instagram', 'github', 'peerlist'];
 
 interface OrchestrationResult {
     success: boolean;
     campaign?: Campaign;
-    prospects?: ExtractedProfile[];
     error?: string;
 }
 
@@ -25,99 +24,213 @@ interface OrchestrationResult {
 export async function runCampaign(
     userId: string,
     query: string,
-    targetCount: number = 5
+    targetCount: number = 5,
+    campaignId?: string
 ): Promise<OrchestrationResult> {
     const supabase = await createClient();
 
-    try {
-        // 1. Create campaign record
-        const { data: campaign, error: campaignError } = await supabase
-            .from('campaigns')
-            .insert({
-                user_id: userId,
-                name: query.slice(0, 50),
-                query,
-                target_count: targetCount,
-                status: 'searching',
-            })
-            .select()
-            .single();
+    // Helper to log progress to DB for UI streaming
+    const log = async (campaignId: string | undefined, type: 'info' | 'success' | 'error', message: string, details?: any) => {
+        const logEntry = {
+            timestamp: new Date().toISOString(),
+            type,
+            message,
+            details
+        };
 
-        if (campaignError || !campaign) {
-            throw new Error(`Failed to create campaign: ${campaignError?.message}`);
+        console.log(`[${type.toUpperCase()}] ${message}`, details || '');
+
+        if (campaignId) {
+            const { error } = await supabase.rpc('append_log', {
+                row_id: campaignId,
+                new_log: logEntry
+            });
+
+            // Fallback if RPC doesn't exist
+            if (error) {
+                const { data: current } = await supabase
+                    .from('campaigns')
+                    .select('logs')
+                    .eq('id', campaignId)
+                    .single();
+
+                const currentLogs = current?.logs || [];
+                await supabase
+                    .from('campaigns')
+                    .update({ logs: [...currentLogs, logEntry] })
+                    .eq('id', campaignId);
+            }
+        }
+    };
+
+    try {
+        let campaign: Campaign;
+
+        if (campaignId) {
+            // Resume/Start existing campaign
+            const { data, error } = await supabase
+                .from('campaigns')
+                .select('*')
+                .eq('id', campaignId)
+                .single();
+
+            if (error || !data) throw new Error('Campaign not found');
+            campaign = data;
+        } else {
+            // 1. Create campaign record
+            const { data, error: campaignError } = await supabase
+                .from('campaigns')
+                .insert({
+                    user_id: userId,
+                    name: query.slice(0, 50),
+                    query,
+                    target_count: targetCount,
+                    status: 'planning', // New status
+                })
+                .select()
+                .single();
+
+            if (campaignError || !data) {
+                throw new Error(`Failed to create campaign: ${campaignError?.message}`);
+            }
+            campaign = data;
         }
 
-        // 2. Generate dorks using AI
-        console.log('Generating dorks for:', query);
-        const dorks = await generateDorks(query);
+        await log(campaign.id, 'info', 'Campaign started', { query });
 
-        // Update campaign with dorks
+        // 2. AI Planning Phase
+        await supabase.from('campaigns').update({ status: 'planning' }).eq('id', campaign.id);
+        const strategy = await generateSearchStrategy(query);
+        await log(campaign.id, 'info', 'Strategy generated', strategy);
+
+        // Update campaign with dorks and reasoning
+        const dorks = await generateDorks(query, strategy.platforms);
+
         await supabase
             .from('campaigns')
-            .update({ generated_dorks: dorks })
+            .update({
+                generated_dorks: dorks,
+                status: 'searching'
+            })
             .eq('id', campaign.id);
 
-        // 3. Search each platform until we have enough profiles
+
+        // 3. Serial Search with Fallback Logic
+        // If a platform fails or returns no results, try others. LinkedIn is the ultimate fallback.
         const allProfiles: ExtractedProfile[] = [];
+        const ALL_PLATFORMS: Platform[] = ['linkedin', 'twitter', 'github', 'dribbble', 'instagram', 'peerlist', 'behance', 'medium', 'producthunt', 'threads', 'bluesky'];
 
-        for (const platform of PLATFORMS) {
-            if (allProfiles.length >= targetCount) break;
+        // Start with AI-recommended platforms, then fall back to others
+        const triedPlatforms = new Set<string>();
+        let platformsToTry = [...strategy.platforms];
 
-            const dork = dorks[platform as keyof typeof dorks];
-            if (!dork) continue;
-
-            console.log(`Searching ${platform}:`, dork);
-
-            try {
-                // Execute search
-                const serpResults = await executeSearch(dork, 10);
-
-                if (serpResults.length === 0) continue;
-
-                // Extract profiles using AI
-                const profiles = await extractProfiles(
-                    serpResults,
-                    platform,
-                    targetCount - allProfiles.length
-                );
-
-                allProfiles.push(...profiles);
-            } catch (error) {
-                console.error(`Search failed for ${platform}:`, error);
+        // Add remaining platforms as fallbacks (linkedin first as it's most populated)
+        for (const fallback of ALL_PLATFORMS) {
+            if (!platformsToTry.includes(fallback)) {
+                platformsToTry.push(fallback);
             }
         }
 
+        for (const platform of platformsToTry) {
+            // Skip if already tried
+            if (triedPlatforms.has(platform)) continue;
+            triedPlatforms.add(platform);
+
+            // Generate dork for this platform if we don't have one
+            let dork = dorks[platform as keyof typeof dorks];
+            if (!dork) {
+                await log(campaign.id, 'info', `Generating search query for fallback platform: ${platform}`);
+                const fallbackDorks = await generateDorks(query, [platform]);
+                dork = fallbackDorks[platform as keyof typeof fallbackDorks];
+
+                // Update stored dorks
+                dorks[platform as keyof typeof dorks] = dork;
+                await supabase
+                    .from('campaigns')
+                    .update({ generated_dorks: dorks })
+                    .eq('id', campaign.id);
+            }
+
+            if (!dork) continue;
+
+            try {
+                await log(campaign.id, 'info', `Searching ${platform}...`);
+                const serpResults = await executeSearch(dork, 20);
+
+                if (serpResults.length > 0) {
+                    await log(campaign.id, 'info', `Found ${serpResults.length} raw results on ${platform}, extracting profiles...`);
+                    const profiles = await extractProfiles(
+                        serpResults,
+                        platform,
+                        targetCount + 2 // Get a few extra to account for duplicates
+                    );
+                    allProfiles.push(...profiles);
+                    await log(campaign.id, 'success', `Extracted ${profiles.length} profiles from ${platform}`);
+
+                    // If we have enough profiles, stop searching
+                    if (allProfiles.length >= targetCount) {
+                        await log(campaign.id, 'info', `Found enough profiles (${allProfiles.length}), stopping search`);
+                        break;
+                    } else {
+                        // Not enough yet, continue to next platform
+                        await log(campaign.id, 'info', `Have ${allProfiles.length}/${targetCount} profiles, continuing to next platform...`);
+                    }
+                } else {
+                    await log(campaign.id, 'info', `No results on ${platform}, trying next platform...`);
+                }
+            } catch (error) {
+                await log(campaign.id, 'error', `Search failed for ${platform}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+                await log(campaign.id, 'info', `Trying next platform...`);
+                // Continue to next platform instead of giving up
+            }
+        }
+
+        // Only fail if we truly got nothing from ALL platforms
+        if (allProfiles.length === 0) {
+            await log(campaign.id, 'error', 'No profiles found on any platform');
+        }
+
+        // Determine unique profiles and limit to target
+        const uniqueProfiles = allProfiles
+            .filter((v, i, a) => a.findIndex(t => t.profile_url === v.profile_url) === i)
+            .slice(0, targetCount);
+
         // 4. Save prospects to database
-        for (const profile of allProfiles.slice(0, targetCount)) {
-            await supabase.from('prospects').insert({
+        await supabase.from('campaigns').update({ status: 'enriching' }).eq('id', campaign.id);
+
+        for (const profile of uniqueProfiles) {
+            const { data: prospect } = await supabase.from('prospects').insert({
                 campaign_id: campaign.id,
                 platform: profile.platform,
                 profile_url: profile.profile_url,
                 username: profile.username,
                 full_name: profile.full_name,
                 serp_snippet: profile.snippet,
-            });
-        }
+            }).select().single();
 
-        // 5. Enrich with emails and send (for prospects with names)
-        const { data: prospects } = await supabase
-            .from('prospects')
-            .select('*')
-            .eq('campaign_id', campaign.id);
-
-        if (prospects) {
-            for (const prospect of prospects) {
+            if (prospect) {
+                // 5. Enrichment (Parallelized per prospect)
                 // Try to find email via Hunter.io
                 if (prospect.full_name) {
                     const { firstName, lastName } = splitName(prospect.full_name);
 
-                    // Try to guess company domain from snippet or use linkedin
-                    const domain = extractDomainFromContext(prospect.serp_snippet || '');
+                    // Critical: Try to find a valid domain.
+                    // 1. From snippet context (e.g. "works at Google")
+                    // 2. From a known list of companies in the query?
+                    // Use AI to extract domain from snippet (more accurate than regex)
+                    let domain = await extractCompanyDomain(prospect.serp_snippet || '');
+
+                    // Fallback: try to extract from query text if snippet failed
+                    if (!domain) {
+                        domain = await extractCompanyDomain(query);
+                    }
 
                     if (domain && firstName) {
+                        await log(campaign.id, 'info', `Hunter: Searching email for ${firstName} ${lastName} @ ${domain}`);
                         const emailResult = await findEmail(domain, firstName, lastName);
 
                         if (emailResult) {
+                            await log(campaign.id, 'success', `Hunter: Found email ${emailResult.email}`);
                             await supabase
                                 .from('prospects')
                                 .update({
@@ -128,11 +241,13 @@ export async function runCampaign(
 
                             // Auto-send email if we have Gmail tokens
                             await autoSendEmail(userId, prospect.id, emailResult.email);
+                        } else {
+                            await log(campaign.id, 'info', `Hunter: No email found`);
                         }
                     }
                 }
 
-                // Get Twitter numeric ID if twitter platform
+                // Get Twitter numeric ID if needed
                 if (prospect.platform === 'twitter' && prospect.username) {
                     const numericId = await getTwitterNumericId(prospect.username);
                     if (numericId) {
@@ -256,34 +371,4 @@ async function autoSendEmail(
 /**
  * Extract company domain from context/snippet
  */
-function extractDomainFromContext(text: string): string | null {
-    // Common company patterns
-    const patterns = [
-        /at\s+(\w+(?:\.\w+)?)/i,
-        /(\w+)(?:\.com|\.io|\.co)/i,
-        /works?\s+(?:at|for)\s+(\w+)/i,
-    ];
 
-    for (const pattern of patterns) {
-        const match = text.match(pattern);
-        if (match && match[1]) {
-            const company = match[1].toLowerCase();
-            // Known company domains
-            const knownDomains: Record<string, string> = {
-                google: 'google.com',
-                meta: 'meta.com',
-                facebook: 'fb.com',
-                amazon: 'amazon.com',
-                microsoft: 'microsoft.com',
-                apple: 'apple.com',
-                netflix: 'netflix.com',
-                uber: 'uber.com',
-                airbnb: 'airbnb.com',
-            };
-
-            return knownDomains[company] || `${company}.com`;
-        }
-    }
-
-    return null;
-}
