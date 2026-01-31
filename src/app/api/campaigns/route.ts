@@ -40,15 +40,25 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Query is required' }, { status: 400 });
     }
 
-    // Run the full campaign orchestration
-    const result = await runCampaign(user.id, query, target_count);
+    // Create campaign record only (don't run yet)
+    const { data: campaign, error } = await supabase
+        .from('campaigns')
+        .insert({
+            user_id: user.id,
+            name: query.slice(0, 50),
+            query,
+            target_count: target_count || 5,
+            status: 'pending', // Waiting for trigger
+        })
+        .select()
+        .single();
 
-    if (!result.success) {
-        return NextResponse.json({ error: result.error }, { status: 500 });
+    if (error || !campaign) {
+        return NextResponse.json({ error: error?.message || 'Failed' }, { status: 500 });
     }
 
     return NextResponse.json({
         success: true,
-        campaign: result.campaign
+        campaign // Return campaign so frontend has ID
     });
 }

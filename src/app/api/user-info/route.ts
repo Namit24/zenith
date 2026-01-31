@@ -16,12 +16,21 @@ export async function GET() {
         .eq('user_id', user.id)
         .single();
 
+    // Check if gmail invalid tokens exist
+    const { count } = await supabase
+        .from('user_gmail_tokens')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', user.id);
+
     // Not an error if not found - user just hasn't set it up yet
     if (error && error.code !== 'PGRST116') {
         return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ userInfo });
+    return NextResponse.json({
+        userInfo,
+        gmailConnected: count ? count > 0 : false
+    });
 }
 
 export async function POST(request: NextRequest) {

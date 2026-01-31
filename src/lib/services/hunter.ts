@@ -37,6 +37,7 @@ export async function findEmail(
     });
 
     try {
+        console.log(`[Hunter] Requesting: ${domain} | ${firstName} ${lastName}`);
         const response = await fetch(
             `https://api.hunter.io/v2/email-finder?${params.toString()}`
         );
@@ -44,13 +45,16 @@ export async function findEmail(
         const data: HunterAPIResponse = await response.json();
 
         if (data.errors && data.errors.length > 0) {
-            console.error('Hunter.io error:', data.errors[0].details);
+            console.error('[Hunter] Error Response:', data.errors);
             return null;
         }
 
         if (!data.data?.email) {
+            console.log('[Hunter] No email found in response:', data);
             return null;
         }
+
+        console.log(`[Hunter] Found: ${data.data.email} (Score: ${data.data.score})`);
 
         return {
             email: data.data.email,
@@ -60,7 +64,7 @@ export async function findEmail(
             last_name: data.data.last_name,
         };
     } catch (error) {
-        console.error('Hunter.io API call failed:', error);
+        console.error('[Hunter] Network/Fetch failed:', error);
         return null;
     }
 }

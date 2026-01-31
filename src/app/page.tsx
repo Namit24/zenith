@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import Link from "next/link";
+import { createClient } from "@/lib/supabase/client";
 
 interface Campaign {
   id: string;
@@ -50,6 +51,11 @@ export default function Home() {
     try {
       const res = await fetch("/api/user-info");
       const data = await res.json();
+
+      if (data.gmailConnected) {
+        setGmailConnected(true);
+      }
+
       if (data.userInfo) {
         setAboutMe(data.userInfo.about_me);
       } else {
@@ -113,11 +119,13 @@ export default function Home() {
       const data = await res.json();
 
       if (res.ok && data.campaign) {
-        toast.success("Campaign completed!");
+        toast.success("Campaign created! Starting engine...");
         setQuery("");
-        loadCampaigns();
+        // Redirect immediately to campaign page where the trigger will run
+        window.location.href = `/campaign/${data.campaign.id}`;
       } else {
         toast.error(data.error || "Campaign failed");
+        loadCampaigns(); // Refresh list if failed
       }
     } catch (error) {
       toast.error("Error creating campaign");
@@ -157,18 +165,37 @@ export default function Home() {
     <div className="min-h-screen p-8 max-w-4xl mx-auto">
       <div className="flex justify-between items-center mb-8">
         <h1 className="text-2xl font-bold">Zenith Catalyst</h1>
-        <div className="space-x-2">
+        <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => setShowOnboarding(true)}>
             Edit Profile
           </Button>
-          {!gmailConnected && (
-            <Button variant="outline" size="sm" asChild>
-              <a href="/api/auth/gmail">Connect Gmail</a>
-            </Button>
-          )}
-          {gmailConnected && <Badge variant="outline">Gmail Connected</Badge>}
+          {gmailConnected && <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">Gmail Active</Badge>}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={async () => {
+              const supabase = createClient();
+              await supabase.auth.signOut();
+              window.location.href = "/login";
+            }}
+          >
+            Logout
+          </Button>
         </div>
       </div>
+
+      {/* Gmail Warning */}
+      {!gmailConnected && (
+        <div className="bg-orange-50 border border-orange-200 rounded-lg p-4 mb-8 flex items-center justify-between">
+          <div>
+            <h3 className="text-orange-800 font-semibold">Gmail not connected</h3>
+            <p className="text-orange-700 text-sm">To auto-send emails to prospects, you need to connect your Gmail account.</p>
+          </div>
+          <Button asChild variant="default" className="bg-orange-600 hover:bg-orange-700">
+            <a href="/api/auth/gmail">Connect Gmail</a>
+          </Button>
+        </div>
+      )}
 
       {/* New Campaign */}
       <Card className="mb-8">

@@ -1,61 +1,59 @@
 // ==============================================================================
-// Google Custom Search API Service
+// SerpAPI Service - Google Search Results
 // ==============================================================================
 
 import { SerpResult } from '@/types';
 
-interface GoogleCSEResponse {
-    items?: Array<{
+interface SerpAPIResponse {
+    organic_results?: Array<{
         title: string;
         link: string;
         snippet?: string;
+        position: number;
     }>;
-    error?: {
-        message: string;
-    };
+    error?: string;
 }
 
 /**
- * Execute a Google search using Google Custom Search API
+ * Execute a Google search using SerpAPI
  */
 export async function executeSearch(query: string, numResults: number = 10): Promise<SerpResult[]> {
-    const apiKey = process.env.GOOGLE_CSE_API_KEY;
-    const cx = process.env.GOOGLE_CSE_CX;
+    const apiKey = process.env.SERPAPI_KEY;
 
-    if (!apiKey || !cx) {
-        throw new Error('GOOGLE_CSE_API_KEY or GOOGLE_CSE_CX not configured');
+    if (!apiKey) {
+        throw new Error('SERPAPI_KEY not configured');
     }
 
     const params = new URLSearchParams({
-        key: apiKey,
-        cx: cx,
+        api_key: apiKey,
         q: query,
-        num: Math.min(numResults, 10).toString(), // Max 10 per request
+        engine: 'google',
+        num: Math.min(numResults, 100).toString(),
     });
 
     try {
         const response = await fetch(
-            `https://www.googleapis.com/customsearch/v1?${params.toString()}`
+            `https://serpapi.com/search.json?${params.toString()}`
         );
 
-        const data: GoogleCSEResponse = await response.json();
+        const data: SerpAPIResponse = await response.json();
 
         if (data.error) {
-            throw new Error(`Google CSE Error: ${data.error.message}`);
+            throw new Error(`SerpAPI Error: ${data.error}`);
         }
 
-        if (!data.items) {
+        if (!data.organic_results) {
             return [];
         }
 
-        return data.items.map((item, index) => ({
+        return data.organic_results.map((item) => ({
             title: item.title,
             link: item.link,
             snippet: item.snippet || '',
-            position: index + 1,
+            position: item.position,
         }));
     } catch (error) {
-        console.error('Google CSE search failed:', error);
+        console.error('SerpAPI search failed:', error);
         throw error;
     }
 }
