@@ -43,19 +43,34 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { about_me } = body;
+    const { about_me, email_mode, selected_voice_id } = body;
 
-    if (!about_me) {
-        return NextResponse.json({ error: 'about_me is required' }, { status: 400 });
+    // Build update object with provided fields
+    const updateData: Record<string, any> = {
+        user_id: user.id,
+        updated_at: new Date().toISOString(),
+    };
+
+    if (about_me !== undefined) {
+        updateData.about_me = about_me;
+    }
+
+    if (email_mode !== undefined) {
+        updateData.email_mode = email_mode;
+    }
+
+    if (selected_voice_id !== undefined) {
+        updateData.selected_voice_id = selected_voice_id;
+    }
+
+    // At least one field must be provided
+    if (Object.keys(updateData).length <= 2) {
+        return NextResponse.json({ error: 'No fields to update' }, { status: 400 });
     }
 
     const { data, error } = await supabase
         .from('user_info')
-        .upsert({
-            user_id: user.id,
-            about_me,
-            updated_at: new Date().toISOString(),
-        })
+        .upsert(updateData)
         .select()
         .single();
 

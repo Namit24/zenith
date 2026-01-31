@@ -9,6 +9,9 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { NotificationBell } from "@/components/NotificationBell";
+import { VoiceInputButton } from "@/components/VoiceInputButton";
+import { VoiceSelector } from "@/components/VoiceSelector";
 
 interface Campaign {
   id: string;
@@ -24,6 +27,8 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [aboutMe, setAboutMe] = useState("");
+  const [emailMode, setEmailMode] = useState("text");
+  const [selectedVoiceId, setSelectedVoiceId] = useState("JBFqnCBsd6RMkjVDRZzb");
   const [query, setQuery] = useState("");
   const [targetCount, setTargetCount] = useState(5);
   const [gmailConnected, setGmailConnected] = useState(false);
@@ -58,6 +63,8 @@ export default function Home() {
 
       if (data.userInfo) {
         setAboutMe(data.userInfo.about_me);
+        setEmailMode(data.userInfo.email_mode || "text");
+        setSelectedVoiceId(data.userInfo.selected_voice_id || "JBFqnCBsd6RMkjVDRZzb");
       } else {
         setShowOnboarding(true);
       }
@@ -146,14 +153,61 @@ export default function Home() {
             <p className="text-sm text-gray-600">
               This info will be used to personalize outreach messages to your prospects.
             </p>
-            <Textarea
-              placeholder="I'm a CS student at Stanford looking to connect with engineers in the AI space. I'm particularly interested in LLMs and would love to learn from people's experiences at top tech companies..."
-              value={aboutMe}
-              onChange={(e) => setAboutMe(e.target.value)}
-              rows={6}
-            />
-            <Button onClick={saveAboutMe} disabled={loading}>
-              {loading ? "Saving..." : "Continue"}
+            <div className="relative">
+              <Textarea
+                placeholder="I'm a CS student at Stanford looking to connect with engineers in the AI space. I'm particularly interested in LLMs and would love to learn from people's experiences at top tech companies..."
+                value={aboutMe}
+                onChange={(e) => setAboutMe(e.target.value)}
+                rows={6}
+              />
+              <div className="absolute bottom-2 right-2">
+                <VoiceInputButton
+                  onTranscript={(text) => setAboutMe((prev) => prev ? `${prev} ${text}` : text)}
+                  disabled={loading}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3 pt-2 border-t">
+              <label className="text-sm text-gray-600 block">Email Mode</label>
+              <div className="flex gap-2 p-1 bg-gray-100 rounded-lg w-fit">
+                <button
+                  className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${emailMode === 'text'
+                      ? 'bg-white shadow text-gray-900'
+                      : 'text-gray-500 hover:text-gray-700'
+                    }`}
+                  onClick={() => setEmailMode('text')}
+                >
+                  Text Emails 📝
+                </button>
+                <button
+                  className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${emailMode === 'audio'
+                      ? 'bg-white shadow text-blue-600'
+                      : 'text-gray-500 hover:text-gray-700'
+                    }`}
+                  onClick={() => setEmailMode('audio')}
+                >
+                  Audio Notes 🎧
+                </button>
+              </div>
+              <p className="text-xs text-gray-500">
+                {emailMode === 'text'
+                  ? "Standard personalized text emails."
+                  : "Sends an AI-generated audio note in your voice (with text transcript)."}
+              </p>
+            </div>
+
+            {emailMode === 'audio' && (
+              <div className="pt-2 animate-in fade-in slide-in-from-top-4 duration-300">
+                <VoiceSelector
+                  selectedVoiceId={selectedVoiceId}
+                  onSelect={setSelectedVoiceId}
+                />
+              </div>
+            )}
+
+            <Button onClick={saveProfile} disabled={loading} className="w-full">
+              {loading ? "Saving..." : "Save Profile"}
             </Button>
           </CardContent>
         </Card>
@@ -169,6 +223,7 @@ export default function Home() {
           <Button variant="outline" size="sm" onClick={() => setShowOnboarding(true)}>
             Edit Profile
           </Button>
+          <NotificationBell />
           {gmailConnected && <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">Gmail Active</Badge>}
           <Button
             variant="ghost"
@@ -205,11 +260,18 @@ export default function Home() {
         <CardContent className="space-y-4">
           <div>
             <label className="text-sm text-gray-600 mb-1 block">What are you looking for?</label>
-            <Input
-              placeholder="e.g., 4 Google interns in Bengaluru"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
+            <div className="flex gap-2">
+              <Input
+                placeholder="e.g., 4 Google interns in Bengaluru"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="flex-1"
+              />
+              <VoiceInputButton
+                onTranscript={(text) => setQuery((prev) => prev ? `${prev} ${text}` : text)}
+                disabled={creatingCampaign}
+              />
+            </div>
           </div>
           <div className="flex gap-4 items-end">
             <div>

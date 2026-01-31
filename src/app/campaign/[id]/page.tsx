@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/table";
 import { toast } from "sonner";
 import Link from "next/link";
+import { useVoice } from "@/components/VoiceContext";
 import { PLATFORM_CONFIGS } from "@/types"; // We will mock this or import if possible. 
 // Ideally imports from @/types should work if it's just constants/types. 
 // If PLATFORM_CONFIGS is not values but just types, we need to redefine or import correctly.
@@ -53,6 +54,8 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
     const [prospects, setProspects] = useState<Prospect[]>([]);
     const [loading, setLoading] = useState(true);
     const scrollRef = useRef<HTMLDivElement>(null);
+    const spokenLogsRef = useRef<Set<string>>(new Set());
+    const { speakQueued, isVoiceEnabled } = useVoice();
 
     // Poll for updates while active
     useEffect(() => {
@@ -87,6 +90,34 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
             scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
         }
     }, [campaign?.logs]);
+
+    // Speak new log entries via TTS
+    useEffect(() => {
+        if (!isVoiceEnabled || !campaign?.logs) return;
+
+        // Find messages worth speaking (skip verbose/technical ones)
+        const speakableTypes = ['success', 'info'];
+        const skipKeywords = ['fetching', 'loading', 'checking', 'milliseconds'];
+
+        campaign.logs.forEach((log) => {
+            const logKey = `${log.timestamp}-${log.message}`;
+            if (spokenLogsRef.current.has(logKey)) return;
+
+            // Only speak important messages
+            if (!speakableTypes.includes(log.type)) return;
+            if (skipKeywords.some(kw => log.message.toLowerCase().includes(kw))) return;
+
+            // Short, speakable version
+            let toSpeak = log.message;
+            // Truncate very long messages
+            if (toSpeak.length > 100) {
+                toSpeak = toSpeak.substring(0, 100) + '...';
+            }
+
+            spokenLogsRef.current.add(logKey);
+            speakQueued(toSpeak);
+        });
+    }, [campaign?.logs, isVoiceEnabled, speakQueued]);
 
     const loadCampaign = async (isPolling = false) => {
         try {
