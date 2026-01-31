@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, use } from "react";
+import { useState, useEffect, use, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +14,10 @@ import {
 } from "@/components/ui/table";
 import { toast } from "sonner";
 import Link from "next/link";
+import { PLATFORM_CONFIGS } from "@/types"; // We will mock this or import if possible. 
+// Ideally imports from @/types should work if it's just constants/types. 
+// If PLATFORM_CONFIGS is not values but just types, we need to redefine or import correctly.
+// Assuming PLATFORM_CONFIGS is a const object exported from types/index.ts.
 
 interface Prospect {
     id: string;
@@ -27,12 +31,20 @@ interface Prospect {
     serp_snippet: string | null;
 }
 
+interface LogEntry {
+    timestamp: string;
+    type: 'info' | 'success' | 'error';
+    message: string;
+    details?: any;
+}
+
 interface Campaign {
     id: string;
     query: string;
     status: string;
     target_count: number;
     generated_dorks: Record<string, string> | null;
+    logs: LogEntry[] | null;
 }
 
 export default function CampaignPage({ params }: { params: Promise<{ id: string }> }) {
@@ -40,12 +52,43 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
     const [campaign, setCampaign] = useState<Campaign | null>(null);
     const [prospects, setProspects] = useState<Prospect[]>([]);
     const [loading, setLoading] = useState(true);
+    const scrollRef = useRef<HTMLDivElement>(null);
 
+    // Poll for updates while active
     useEffect(() => {
         loadCampaign();
-    }, [id]);
 
-    const loadCampaign = async () => {
+        const interval = setInterval(() => {
+            if (campaign && campaign.status !== 'completed' && campaign.status !== 'failed') {
+                loadCampaign(true);
+            }
+        }, 2000);
+
+        return () => clearInterval(interval);
+    }, [id, campaign?.status]);
+
+    // Trigger execution if pending
+    useEffect(() => {
+        if (campaign?.status === 'pending') {
+            console.log("Triggering campaign run...");
+            fetch(`/api/campaigns/${id}/run`, { method: 'POST' })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.error) toast.error("Failed to start campaign: " + data.error);
+                    else toast.info("Campaign started!");
+                })
+                .catch(err => console.error("Trigger failed", err));
+        }
+    }, [campaign?.status, id]);
+
+    // Auto-scroll logs
+    useEffect(() => {
+        if (scrollRef.current) {
+            scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+        }
+    }, [campaign?.logs]);
+
+    const loadCampaign = async (isPolling = false) => {
         try {
             const res = await fetch(`/api/campaigns/${id}`);
             const data = await res.json();
@@ -54,13 +97,15 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
                 setProspects(data.prospects || []);
             }
         } catch (error) {
-            toast.error("Failed to load campaign");
+            if (!isPolling) toast.error("Failed to load campaign");
         }
-        setLoading(false);
+        if (!isPolling) setLoading(false);
     };
 
     const handleMessage = async (prospect: Prospect) => {
-        // Generate personalized message
+        // Show loading toast
+        const toastId = toast.loading('Generating AI message...');
+
         try {
             const res = await fetch("/api/generate-message", {
                 method: "POST",
@@ -68,30 +113,46 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
                 body: JSON.stringify({ prospect_id: prospect.id }),
             });
             const data = await res.json();
-            const message = data.message || "Hey! Would love to connect.";
 
-            // Check if platform supports deep link
-            if (prospect.platform === "twitter" && prospect.twitter_numeric_id) {
-                // Twitter DM with prefilled message
-                const encodedMsg = encodeURIComponent(message);
-                window.open(
-                    `https://x.com/messages/compose?recipient_id=${prospect.twitter_numeric_id}&text=${encodedMsg}`,
-                    "_blank"
-                );
-            } else if (prospect.platform === "linkedin" && prospect.username) {
-                // LinkedIn messaging
-                window.open(
-                    `https://www.linkedin.com/messaging/thread/new/?recipient=${prospect.username}`,
-                    "_blank"
-                );
-            } else {
-                // Fallback: copy message and open profile
-                await navigator.clipboard.writeText(message);
-                toast.success("Message copied to clipboard!");
-                window.open(prospect.profile_url, "_blank");
+            if (!res.ok) {
+                toast.error('Failed to generate message', { id: toastId });
+                return;
             }
+
+            const message = data.message;
+            const platform = prospect.platform.toLowerCase();
+
+            // Determine if we need clipboard (most platforms except Twitter with numeric ID)
+            const needsClipboard = !(platform === 'twitter' && prospect.twitter_numeric_id);
+
+            // Copy to clipboard FIRST, while still in user-gesture context
+            if (needsClipboard) {
+                try {
+                    await navigator.clipboard.writeText(message);
+                    toast.success("Message copied! Opening profile...", { id: toastId });
+                } catch (clipboardError) {
+                    // Fallback: show the message in a way user can manually copy
+                    console.error('Clipboard write failed:', clipboardError);
+                    toast.error("Couldn't copy automatically. Please copy manually.", { id: toastId });
+                    // Still open the URL
+                }
+            } else {
+                toast.success("Opening DM with message...", { id: toastId });
+            }
+
+            // Build target URL
+            let url = prospect.profile_url;
+            if (platform === 'twitter' && prospect.twitter_numeric_id) {
+                const encodedMsg = encodeURIComponent(message);
+                url = `https://x.com/messages/compose?recipient_id=${prospect.twitter_numeric_id}&text=${encodedMsg}`;
+            }
+
+            // Open URL
+            window.open(url, "_blank");
+
         } catch (error) {
-            toast.error("Failed to generate message");
+            console.error('Message generation failed:', error);
+            toast.error('Failed to generate message', { id: toastId });
         }
     };
 
@@ -108,8 +169,8 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
 
     if (loading) {
         return (
-            <div className="min-h-screen p-8 max-w-6xl mx-auto">
-                <p>Loading...</p>
+            <div className="min-h-screen p-8 max-w-6xl mx-auto flex items-center justify-center">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900"></div>
             </div>
         );
     }
@@ -126,30 +187,73 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
     }
 
     return (
-        <div className="min-h-screen p-8 max-w-6xl mx-auto">
-            <div className="flex justify-between items-start mb-8">
+        <div className="min-h-screen p-8 max-w-6xl mx-auto space-y-8">
+            <div className="flex justify-between items-start">
                 <div>
                     <Link href="/" className="text-sm text-gray-500 hover:text-gray-700">← Back</Link>
                     <h1 className="text-2xl font-bold mt-2">{campaign.query}</h1>
                     <p className="text-gray-500">Target: {campaign.target_count} prospects</p>
                 </div>
-                <Badge variant={campaign.status === "completed" ? "default" : "secondary"}>
+                <Badge variant={campaign.status === "completed" ? "default" : "secondary"} className="capitalize">
                     {campaign.status}
                 </Badge>
             </div>
 
+            {/* Thought Stream / Logs */}
+            <Card className="bg-black text-green-400 font-mono text-sm border-gray-800 shadow-xl">
+                <CardHeader className="border-b border-gray-800 py-3">
+                    <CardTitle className="text-sm flex items-center gap-2">
+                        <span className="relative flex h-3 w-3">
+                            {campaign.status !== 'completed' && (
+                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                            )}
+                            <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
+                        </span>
+                        AI Thought Stream & Logs
+                    </CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                    <div className="h-48 p-4 overflow-y-auto bg-black rounded-b-lg">
+                        <div ref={scrollRef} className="space-y-1">
+                            {campaign.logs && campaign.logs.length > 0 ? (
+                                campaign.logs.map((log, i) => (
+                                    <div key={i} className="flex gap-2">
+                                        <span className="text-gray-500 shrink-0">[{new Date(log.timestamp).toLocaleTimeString()}]</span>
+                                        <span className={
+                                            log.type === 'error' ? 'text-red-400' :
+                                                log.type === 'success' ? 'text-green-300 font-bold' :
+                                                    'text-gray-300'
+                                        }>
+                                            {log.message}
+                                        </span>
+                                        {log.details && (
+                                            <span className="text-gray-600 truncate max-w-xs">{JSON.stringify(log.details)}</span>
+                                        )}
+                                    </div>
+                                ))
+                            ) : (
+                                <div className="text-gray-600 italic">Waiting for logs...</div>
+                            )}
+                            {campaign.status !== 'completed' && (
+                                <div className="animate-pulse">_</div>
+                            )}
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
+
             {/* Generated Dorks */}
             {campaign.generated_dorks && (
-                <Card className="mb-8">
+                <Card>
                     <CardHeader>
-                        <CardTitle className="text-sm">Generated Google Dorks</CardTitle>
+                        <CardTitle className="text-sm">Generated Search Strategy</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <div className="space-y-2 text-sm font-mono">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             {Object.entries(campaign.generated_dorks).map(([platform, dork]) => (
-                                <div key={platform} className="flex gap-2">
-                                    <span className="font-semibold capitalize w-24">{platform}:</span>
-                                    <span className="text-gray-600 break-all">{dork}</span>
+                                <div key={platform} className="text-sm p-3 bg-gray-50 rounded border">
+                                    <div className="font-semibold capitalize mb-1">{platform}</div>
+                                    <div className="text-gray-600 font-mono text-xs break-all">{dork}</div>
                                 </div>
                             ))}
                         </div>
@@ -160,11 +264,13 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
             {/* Prospects Table */}
             <Card>
                 <CardHeader>
-                    <CardTitle>Prospects ({prospects.length})</CardTitle>
+                    <CardTitle>Prospects found ({prospects.length})</CardTitle>
                 </CardHeader>
                 <CardContent>
                     {prospects.length === 0 ? (
-                        <p className="text-gray-500">No prospects found yet.</p>
+                        <div className="text-center py-8 text-gray-500">
+                            {campaign.status === 'searching' ? 'Searching for prospects...' : 'No prospects found yet.'}
+                        </div>
                     ) : (
                         <Table>
                             <TableHeader>
@@ -193,28 +299,34 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
                                                 rel="noopener noreferrer"
                                                 className="text-blue-600 hover:underline text-sm"
                                             >
-                                                View Profile
+                                                View
                                             </a>
                                         </TableCell>
                                         <TableCell>
                                             {prospect.email ? (
-                                                <span className="text-sm">{prospect.email}</span>
+                                                <div className="flex flex-col">
+                                                    <span className="text-sm font-medium">{prospect.email}</span>
+                                                </div>
+                                            ) : campaign.status === 'completed' ? (
+                                                <span className="text-red-300 text-xs">Not Found</span>
                                             ) : (
-                                                <span className="text-gray-400 text-sm">Not found</span>
+                                                <span className="text-gray-400 text-sm">-</span>
                                             )}
                                         </TableCell>
                                         <TableCell>
                                             {prospect.email_sent ? (
-                                                <Badge variant="default">Email Sent</Badge>
+                                                <Badge variant="default" className="bg-green-600">Email Sent</Badge>
                                             ) : prospect.email ? (
                                                 <Badge variant="secondary">Ready</Badge>
+                                            ) : campaign.status === 'completed' ? (
+                                                <Badge variant="outline" className="text-gray-400">Not Found</Badge>
                                             ) : (
-                                                <Badge variant="outline">No email</Badge>
+                                                <Badge variant="outline">Searching...</Badge>
                                             )}
                                         </TableCell>
                                         <TableCell>
                                             <Button size="sm" variant="outline" onClick={() => handleMessage(prospect)}>
-                                                Message
+                                                Create Message
                                             </Button>
                                         </TableCell>
                                     </TableRow>
