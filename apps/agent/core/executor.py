@@ -2,8 +2,10 @@
 Executor - Executes individual tasks by coordinating browser actions.
 """
 
+import asyncio
+import random
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Optional
 from core.planner import Task
 
 
@@ -14,7 +16,7 @@ class ExecutionResult:
     success: bool
     task_id: str
     data: Any = None
-    error: str | None = None
+    error: Optional[str] = None
 
 
 class Executor:
@@ -42,6 +44,9 @@ class Executor:
             ExecutionResult with success status and data
         """
         try:
+            # Add human-like delay between actions
+            await asyncio.sleep(random.uniform(1.0, 2.5))
+
             if task.action_type == "search":
                 result = await self._execute_search(task)
             elif task.action_type == "filter":
@@ -60,22 +65,74 @@ class Executor:
 
     async def _execute_search(self, task: Task) -> dict:
         """Execute a search task."""
-        # TODO: Implement with browser controller
-        # await self.browser.navigate(f"https://twitter.com/search?q={query}")
-        # prospects = await self.browser.extract_profiles()
-        return {"prospects_found": 0}
+        platform = task.platform
+        query = task.parameters.get("query", "")
+        limit = task.parameters.get("limit", 10)
+
+        if platform == "twitter":
+            from platforms.twitter import search_twitter
+            
+            if self.browser:
+                prospects = await search_twitter(self.browser, query)
+                return {"prospects_found": len(prospects), "prospects": prospects}
+            else:
+                # Demo mode
+                return {"prospects_found": limit, "prospects": [], "demo": True}
+        
+        elif platform == "linkedin":
+            from platforms.linkedin import search_linkedin
+            
+            if self.browser:
+                prospects = await search_linkedin(self.browser, query)
+                return {"prospects_found": len(prospects), "prospects": prospects}
+            else:
+                return {"prospects_found": limit, "prospects": [], "demo": True}
+        
+        else:
+            return {"prospects_found": 0, "error": f"Unknown platform: {platform}"}
 
     async def _execute_filter(self, task: Task) -> dict:
         """Execute a filter task."""
-        # TODO: Use LLM to filter prospects
-        return {"filtered_count": 0, "remaining": 0}
+        # TODO: PROJECT SPB - Load prospects from Supabase and filter
+        # For now, simulate filtering
+        criteria = task.parameters.get("criteria", [])
+        
+        # Demo: Simulate filtering removes ~30% of prospects
+        return {
+            "filtered_count": 3,
+            "remaining": 7,
+            "criteria_applied": criteria,
+            "demo": True,
+        }
 
     async def _execute_message(self, task: Task) -> dict:
         """Execute a message drafting task."""
+        count = task.parameters.get("count", 5)
+        
+        # TODO: PROJECT SPB - Load prospects from Supabase
         # TODO: Use LLM to generate personalized messages
-        return {"messages_drafted": 0}
+        
+        # Demo: Simulate message drafting
+        return {
+            "messages_drafted": count,
+            "personalized": task.parameters.get("personalize", False),
+            "demo": True,
+        }
 
     async def _execute_connect(self, task: Task) -> dict:
         """Execute a connect/send task."""
-        # TODO: Use browser to send messages
-        return {"messages_sent": 0}
+        platform = task.platform
+        count = task.parameters.get("count", 5)
+
+        if platform == "twitter" and self.browser:
+            from platforms.twitter import send_dm
+            # TODO: PROJECT SPB - Load drafted messages from Supabase
+            # For now, return demo result
+            return {"messages_sent": 0, "demo": True, "note": "DM sending disabled in demo"}
+        
+        elif platform == "linkedin" and self.browser:
+            from platforms.linkedin import send_message
+            return {"messages_sent": 0, "demo": True, "note": "LinkedIn messaging disabled in demo"}
+        
+        else:
+            return {"messages_sent": 0, "demo": True}

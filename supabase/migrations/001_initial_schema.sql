@@ -48,7 +48,7 @@ CREATE TABLE messages (
 CREATE TABLE action_logs (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     campaign_id UUID REFERENCES campaigns(id) ON DELETE CASCADE,
-    action_type TEXT NOT NULL, -- navigate, click, type, screenshot, llm_call, error
+    action_type TEXT NOT NULL CHECK (action_type IN ('navigate', 'click', 'type', 'screenshot', 'llm_call', 'error')),
     details JSONB DEFAULT '{}',
     screenshot_url TEXT,
     duration_ms INT,

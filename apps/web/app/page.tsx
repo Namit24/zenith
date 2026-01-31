@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function Home() {
     return (
         <main className="min-h-screen flex flex-col items-center justify-center p-8">
@@ -9,18 +11,18 @@ export default function Home() {
                     Autonomous AI Agent for Outbound Sales
                 </p>
                 <div className="flex gap-4 justify-center mt-8">
-                    <a
+                    <Link
                         href="/campaigns"
                         className="px-6 py-3 bg-blue-600 hover:bg-blue-700 rounded-lg font-medium transition-colors"
                     >
                         View Campaigns
-                    </a>
-                    <a
+                    </Link>
+                    <Link
                         href="/campaigns/new"
                         className="px-6 py-3 border border-gray-700 hover:border-gray-600 rounded-lg font-medium transition-colors"
                     >
                         New Campaign
-                    </a>
+                    </Link>
                 </div>
             </div>
         </main>
