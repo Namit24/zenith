@@ -7,7 +7,8 @@ import { generateDorks, extractProfiles, generateEmail, generateSearchStrategy, 
 import { executeSearch } from '@/lib/services/serpapi';
 import { findEmail, splitName } from '@/lib/services/hunter';
 import { getTwitterNumericId } from '@/lib/services/twitter';
-import { sendEmail, refreshAccessToken } from '@/lib/services/gmail';
+import { sendEmailWithTracking, sendEmailWithAudioAttachment, refreshAccessToken } from '@/lib/services/gmail';
+import { generateAudioForEmail, createAudioEmailBody } from '@/lib/services/audio-email';
 import { Campaign, ExtractedProfile, Prospect, Platform } from '@/types';
 
 const PLATFORMS: Platform[] = ['linkedin', 'twitter', 'instagram', 'github', 'peerlist'];
@@ -281,6 +282,7 @@ export async function runCampaign(
 
 /**
  * Auto-send email to prospect if Gmail is connected
+ * Now uses sendEmailWithTracking for inbox monitoring
  */
 async function autoSendEmail(
     userId: string,
@@ -288,6 +290,9 @@ async function autoSendEmail(
     toEmail: string
 ): Promise<boolean> {
     const supabase = await createClient();
+
+    // MVP Timing: 7 minutes for follow-ups
+    const FOLLOWUP_DELAY_MS = 7 * 60 * 1000;
 
     // Get user's Gmail tokens
     const { data: tokens } = await supabase
@@ -301,12 +306,15 @@ async function autoSendEmail(
         return false;
     }
 
-    // Get user info for personalization
+    // Get user info for personalization AND email mode
     const { data: userInfo } = await supabase
         .from('user_info')
-        .select('about_me')
+        .select('about_me, email_mode, selected_voice_id')
         .eq('user_id', userId)
         .single();
+
+    const emailMode = userInfo?.email_mode || 'text';
+    const selectedVoiceId = userInfo?.selected_voice_id;
 
     // Get prospect details
     const { data: prospect } = await supabase
@@ -337,8 +345,8 @@ async function autoSendEmail(
         }
     }
 
-    // Generate personalized email
-    const { subject, body } = await generateEmail(
+    // Generate personalized email text
+    const { subject, body: emailText } = await generateEmail(
         userInfo?.about_me || 'I wanted to reach out to connect.',
         {
             full_name: prospect.full_name,
@@ -347,25 +355,79 @@ async function autoSendEmail(
         }
     );
 
-    // Send email
-    const sent = await sendEmail(
-        accessToken,
-        tokens.refresh_token,
-        toEmail,
-        subject,
-        body,
-        tokens.email
-    );
+    let trackingInfo;
 
-    if (sent) {
-        // Mark as sent
+    if (emailMode === 'audio') {
+        // AUDIO MODE: Generate voice note and send with attachment
+        console.log('Generating audio note for email...');
+
+        const audioBuffer = await generateAudioForEmail(emailText, selectedVoiceId);
+
+        if (!audioBuffer) {
+            console.error('Failed to generate audio, falling back to text email');
+            // Fall back to text email
+            trackingInfo = await sendEmailWithTracking(
+                accessToken,
+                tokens.refresh_token,
+                toEmail,
+                subject,
+                emailText,
+                tokens.email
+            );
+        } else {
+            // Get first name for body
+            const firstName = prospect.full_name?.split(' ')[0] || 'there';
+            const audioEmailBody = createAudioEmailBody(firstName, emailText);
+
+            trackingInfo = await sendEmailWithAudioAttachment(
+                accessToken,
+                tokens.refresh_token,
+                toEmail,
+                subject,
+                audioEmailBody,
+                tokens.email,
+                audioBuffer,
+                'audio_note_from_me.mp3'
+            );
+            console.log('Audio email sent successfully!');
+        }
+    } else {
+        // TEXT MODE: Send regular email
+        trackingInfo = await sendEmailWithTracking(
+            accessToken,
+            tokens.refresh_token,
+            toEmail,
+            subject,
+            emailText,
+            tokens.email
+        );
+    }
+
+    if (trackingInfo) {
+        // Mark prospect as email sent
         await supabase
             .from('prospects')
             .update({ email_sent: true })
             .eq('id', prospectId);
+
+        // Record in sent_emails for inbox monitoring
+        await supabase.from('sent_emails').insert({
+            user_id: userId,
+            prospect_id: prospectId,
+            gmail_message_id: trackingInfo.messageId,
+            gmail_thread_id: trackingInfo.threadId,
+            email_type: 'initial',
+            subject,
+            body: emailText, // Store the text version for follow-ups
+            sent_at: new Date().toISOString(),
+            followup_due_at: new Date(Date.now() + FOLLOWUP_DELAY_MS).toISOString(),
+        });
+
+        console.log(`Email sent and tracked: ${trackingInfo.messageId} (mode: ${emailMode})`);
+        return true;
     }
 
-    return sent;
+    return false;
 }
 
 /**

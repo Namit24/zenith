@@ -372,3 +372,93 @@ Return ONLY valid JSON with no extra text:
 
     return JSON.parse(jsonMatch[0]);
 }
+
+/**
+ * Generate follow-up email with context from original email
+ */
+export async function generateFollowupEmail(
+    originalSubject: string,
+    originalBody: string,
+    prospect: {
+        full_name: string | null;
+        snippet: string | null;
+    },
+    followupNumber: 1 | 2
+): Promise<{ subject: string; body: string }> {
+    const isLastAttempt = followupNumber === 2;
+
+    const prompt = `You are writing a follow-up email. The original email was sent but got no reply. Write a GENUINE, NON-PUSHY follow-up.
+
+=== ORIGINAL EMAIL THAT WAS SENT ===
+Subject: ${originalSubject}
+Body: ${originalBody}
+
+=== ABOUT THE RECIPIENT ===
+Name: ${prospect.full_name || 'Unknown'}
+What we know: "${prospect.snippet || 'No details'}"
+
+=== CONTEXT ===
+This is follow-up #${followupNumber}. ${isLastAttempt ? 'This is the FINAL attempt - make it count but stay respectful.' : 'One more follow-up will be sent if no reply.'}
+
+=== CRITICAL RULES ===
+❌ NEVER:
+- Start with "Just following up" or "Wanted to bump this"
+- Say "I know you're busy"
+- Be guilt-trippy or passive aggressive
+- Repeat the entire original email
+- Use formal openers like "I hope this finds you well"
+
+✅ DO:
+- Keep it VERY short (2-3 sentences MAX)
+- Add NEW value or angle if possible
+- Be casual and human
+- ${isLastAttempt ? 'Gracefully give them an easy out ("no worries if not a fit")' : 'Show genuine interest, not desperation'}
+- Reference the original briefly
+
+=== GOOD FOLLOW-UP EXAMPLES ===
+${followupNumber === 1 ? `
+"Hey - figured I'd ping you again on this. Totally get if timing's off, but would love to chat whenever works.
+
+Let me know either way 👋"
+
+---
+
+"Bubbling this up - think there's something interesting here. Happy to jump on a 10 min call this week if you're curious.
+
+No pressure though!"
+` : `
+"Last nudge on this - I'll leave you alone after this one! 😄
+
+If there's any interest, I'm around. If not, no hard feelings at all. Best of luck with everything!
+
+[Name]"
+
+---
+
+"Giving this one more shot before I disappear into the void 🙂
+
+Would genuinely love to connect, but I totally understand if it's not the right time. Either way, wishing you well!
+
+[Name]"
+`}
+
+=== SUBJECT LINE ===
+- Keep it short: "re: ${originalSubject.slice(0, 30)}" OR a casual variation
+- Don't overthink it
+
+Return ONLY valid JSON:
+{
+  "subject": "your subject here",
+  "body": "your follow-up body here"
+}`;
+
+    const result = await model.generateContent(prompt);
+    const text = result.response.text();
+
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+        throw new Error('Failed to generate follow-up email');
+    }
+
+    return JSON.parse(jsonMatch[0]);
+}

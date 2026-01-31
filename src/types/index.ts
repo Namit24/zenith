@@ -48,6 +48,38 @@ export interface GmailTokens {
     email: string;
 }
 
+// Inbox Monitoring - Sent Emails
+export type EmailType = 'initial' | 'followup_1' | 'followup_2';
+
+export interface SentEmail {
+    id: string;
+    user_id: string;
+    prospect_id: string;
+    gmail_message_id: string;
+    gmail_thread_id: string;
+    email_type: EmailType;
+    subject: string;
+    body: string;
+    sent_at: string;
+    replied_at: string | null;
+    followup_due_at: string | null;
+    created_at: string;
+}
+
+// Notifications
+export type NotificationType = 'reply_received' | 'followup_sent' | 'followup_reminder';
+
+export interface Notification {
+    id: string;
+    user_id: string;
+    type: NotificationType;
+    title: string;
+    message: string;
+    prospect_id: string | null;
+    campaign_id: string | null;
+    created_at: string;
+}
+
 // AI Generated Dorks
 export interface GeneratedDorks {
     linkedin?: string;
