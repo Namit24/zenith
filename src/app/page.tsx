@@ -1,0 +1,236 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+import Link from "next/link";
+
+interface Campaign {
+  id: string;
+  name: string;
+  query: string;
+  status: string;
+  target_count: number;
+  created_at: string;
+}
+
+export default function Home() {
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [aboutMe, setAboutMe] = useState("");
+  const [query, setQuery] = useState("");
+  const [targetCount, setTargetCount] = useState(5);
+  const [gmailConnected, setGmailConnected] = useState(false);
+  const [creatingCampaign, setCreatingCampaign] = useState(false);
+
+  // Check URL params for gmail connection
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("gmail") === "connected") {
+      toast.success("Gmail connected successfully!");
+      setGmailConnected(true);
+    }
+    if (params.get("error")) {
+      toast.error("Error: " + params.get("error"));
+    }
+  }, []);
+
+  // Load data on mount
+  useEffect(() => {
+    loadUserInfo();
+    loadCampaigns();
+  }, []);
+
+  const loadUserInfo = async () => {
+    try {
+      const res = await fetch("/api/user-info");
+      const data = await res.json();
+      if (data.userInfo) {
+        setAboutMe(data.userInfo.about_me);
+      } else {
+        setShowOnboarding(true);
+      }
+    } catch (error) {
+      console.error("Failed to load user info:", error);
+    }
+  };
+
+  const loadCampaigns = async () => {
+    try {
+      const res = await fetch("/api/campaigns");
+      const data = await res.json();
+      if (data.campaigns) {
+        setCampaigns(data.campaigns);
+      }
+    } catch (error) {
+      console.error("Failed to load campaigns:", error);
+    }
+  };
+
+  const saveAboutMe = async () => {
+    if (!aboutMe.trim()) {
+      toast.error("Please tell us about yourself");
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch("/api/user-info", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ about_me: aboutMe }),
+      });
+      if (res.ok) {
+        toast.success("Profile saved!");
+        setShowOnboarding(false);
+      } else {
+        toast.error("Failed to save profile");
+      }
+    } catch (error) {
+      toast.error("Error saving profile");
+    }
+    setLoading(false);
+  };
+
+  const createCampaign = async () => {
+    if (!query.trim()) {
+      toast.error("Please enter what you're looking for");
+      return;
+    }
+    setCreatingCampaign(true);
+    toast.info("Starting campaign... This may take a minute.");
+
+    try {
+      const res = await fetch("/api/campaigns", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query, target_count: targetCount }),
+      });
+      const data = await res.json();
+
+      if (res.ok && data.campaign) {
+        toast.success("Campaign completed!");
+        setQuery("");
+        loadCampaigns();
+      } else {
+        toast.error(data.error || "Campaign failed");
+      }
+    } catch (error) {
+      toast.error("Error creating campaign");
+    }
+    setCreatingCampaign(false);
+  };
+
+  // Onboarding screen
+  if (showOnboarding) {
+    return (
+      <div className="min-h-screen p-8 max-w-2xl mx-auto">
+        <h1 className="text-2xl font-bold mb-6">Welcome to Zenith Catalyst</h1>
+        <Card>
+          <CardHeader>
+            <CardTitle>Tell us about yourself</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-gray-600">
+              This info will be used to personalize outreach messages to your prospects.
+            </p>
+            <Textarea
+              placeholder="I'm a CS student at Stanford looking to connect with engineers in the AI space. I'm particularly interested in LLMs and would love to learn from people's experiences at top tech companies..."
+              value={aboutMe}
+              onChange={(e) => setAboutMe(e.target.value)}
+              rows={6}
+            />
+            <Button onClick={saveAboutMe} disabled={loading}>
+              {loading ? "Saving..." : "Continue"}
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen p-8 max-w-4xl mx-auto">
+      <div className="flex justify-between items-center mb-8">
+        <h1 className="text-2xl font-bold">Zenith Catalyst</h1>
+        <div className="space-x-2">
+          <Button variant="outline" size="sm" onClick={() => setShowOnboarding(true)}>
+            Edit Profile
+          </Button>
+          {!gmailConnected && (
+            <Button variant="outline" size="sm" asChild>
+              <a href="/api/auth/gmail">Connect Gmail</a>
+            </Button>
+          )}
+          {gmailConnected && <Badge variant="outline">Gmail Connected</Badge>}
+        </div>
+      </div>
+
+      {/* New Campaign */}
+      <Card className="mb-8">
+        <CardHeader>
+          <CardTitle>New Campaign</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div>
+            <label className="text-sm text-gray-600 mb-1 block">What are you looking for?</label>
+            <Input
+              placeholder="e.g., 4 Google interns in Bengaluru"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <div className="flex gap-4 items-end">
+            <div>
+              <label className="text-sm text-gray-600 mb-1 block">How many?</label>
+              <Input
+                type="number"
+                min={1}
+                max={20}
+                value={targetCount}
+                onChange={(e) => setTargetCount(parseInt(e.target.value) || 5)}
+                className="w-24"
+              />
+            </div>
+            <Button onClick={createCampaign} disabled={creatingCampaign}>
+              {creatingCampaign ? "Searching..." : "Find Prospects"}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Campaigns List */}
+      <h2 className="text-lg font-semibold mb-4">Your Campaigns</h2>
+      {campaigns.length === 0 ? (
+        <p className="text-gray-500">No campaigns yet. Create one above!</p>
+      ) : (
+        <div className="space-y-3">
+          {campaigns.map((campaign) => (
+            <Link key={campaign.id} href={`/campaign/${campaign.id}`}>
+              <Card className="cursor-pointer hover:border-gray-400 transition-colors">
+                <CardContent className="py-4 flex justify-between items-center">
+                  <div>
+                    <p className="font-medium">{campaign.query}</p>
+                    <p className="text-sm text-gray-500">
+                      Target: {campaign.target_count} prospects
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={campaign.status === "completed" ? "default" : "secondary"}>
+                      {campaign.status}
+                    </Badge>
+                    <span className="text-gray-400">→</span>
+                  </div>
+                </CardContent>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

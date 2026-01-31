@@ -1,0 +1,139 @@
+// ==============================================================================
+// Zenith Catalyst - Type Definitions
+// ==============================================================================
+
+export type Platform = 'linkedin' | 'twitter' | 'instagram' | 'github' | 'peerlist';
+
+export type CampaignStatus = 'pending' | 'searching' | 'completed' | 'failed';
+
+export interface UserInfo {
+    user_id: string;
+    about_me: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface Campaign {
+    id: string;
+    user_id: string;
+    name: string;
+    query: string;
+    target_count: number;
+    status: CampaignStatus;
+    generated_dorks: GeneratedDorks | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface Prospect {
+    id: string;
+    campaign_id: string;
+    platform: Platform;
+    profile_url: string;
+    username: string | null;
+    full_name: string | null;
+    serp_snippet: string | null;
+    email: string | null;
+    email_confidence: number | null;
+    email_sent: boolean;
+    twitter_numeric_id: string | null;
+    created_at: string;
+}
+
+export interface GmailTokens {
+    user_id: string;
+    access_token: string;
+    refresh_token: string;
+    token_expiry: string;
+    email: string;
+}
+
+// AI Generated Dorks
+export interface GeneratedDorks {
+    linkedin?: string;
+    twitter?: string;
+    instagram?: string;
+    github?: string;
+    peerlist?: string;
+}
+
+// SerpAPI Response
+export interface SerpResult {
+    title: string;
+    link: string;
+    snippet: string;
+    position: number;
+}
+
+export interface SerpAPIResponse {
+    organic_results: SerpResult[];
+}
+
+// Extracted Profile from AI
+export interface ExtractedProfile {
+    platform: Platform;
+    profile_url: string;
+    username: string;
+    full_name: string;
+    snippet: string;
+}
+
+// Hunter.io Response
+export interface HunterEmailResult {
+    email: string;
+    score: number;
+    domain: string;
+    first_name: string;
+    last_name: string;
+}
+
+// Outreach Action
+export interface OutreachAction {
+    type: 'deeplink' | 'clipboard';
+    url: string;
+    message: string;
+}
+
+// Platform Configuration
+export interface PlatformConfig {
+    name: string;
+    icon: string;
+    supportsDeeplink: boolean;
+    deeplinkTemplate?: string;
+    profileUrlPattern: RegExp;
+}
+
+export const PLATFORM_CONFIGS: Record<Platform, PlatformConfig> = {
+    linkedin: {
+        name: 'LinkedIn',
+        icon: 'linkedin',
+        supportsDeeplink: true,
+        deeplinkTemplate: 'https://www.linkedin.com/messaging/thread/new/?recipient={username}',
+        profileUrlPattern: /linkedin\.com\/in\/([^\/\?]+)/,
+    },
+    twitter: {
+        name: 'Twitter/X',
+        icon: 'twitter',
+        supportsDeeplink: true,
+        deeplinkTemplate: 'https://x.com/messages/compose?recipient_id={numericId}&text={message}',
+        profileUrlPattern: /(?:twitter|x)\.com\/([^\/\?]+)/,
+    },
+    instagram: {
+        name: 'Instagram',
+        icon: 'instagram',
+        supportsDeeplink: false,
+        profileUrlPattern: /instagram\.com\/([^\/\?]+)/,
+    },
+    github: {
+        name: 'GitHub',
+        icon: 'github',
+        supportsDeeplink: false,
+        profileUrlPattern: /github\.com\/([^\/\?]+)/,
+    },
+    peerlist: {
+        name: 'Peerlist',
+        icon: 'peerlist',
+        supportsDeeplink: false,
+        profileUrlPattern: /peerlist\.io\/([^\/\?]+)/,
+    },
+};
