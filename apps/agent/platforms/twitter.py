@@ -2,6 +2,8 @@
 Twitter Platform Handler - Selectors and flows for Twitter automation.
 """
 
+from urllib.parse import quote
+
 # Twitter-specific selectors (kept centralized for easy maintenance when UI changes)
 TWITTER_SELECTORS = {
     "search_input": 'input[data-testid="SearchBox_Search_Input"]',
@@ -26,12 +28,12 @@ async def search_twitter(browser, query: str) -> list[dict]:
     Returns:
         List of prospect profiles found
     """
-    # Navigate to search
-    search_url = f"https://twitter.com/search?q={query.replace(' ', '%20')}&src=typed_query&f=user"
+    # Navigate to search - using proper URL encoding
+    search_url = f"https://twitter.com/search?q={quote(query)}&src=typed_query&f=user"
     await browser.navigate(search_url)
 
     # Extract profiles from results
-    # TODO: Implement actual extraction
+    # TODO: Implement actual extraction using perception module
     return []
 
 
@@ -48,7 +50,7 @@ async def send_dm(browser, username: str, message: str) -> bool:
         True if message sent successfully
     """
     # Navigate to profile
-    await browser.navigate(f"https://twitter.com/{username}")
+    await browser.navigate(f"https://twitter.com/{quote(username)}")
 
     # Click DM button
     await browser.click(TWITTER_SELECTORS["dm_button"])
