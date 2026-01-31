@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Catalyst — Command Center</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap"
+            rel="stylesheet"
+        />
+        <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+        <!-- GSAP Core & ScrollTrigger -->
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+        <!-- Lenis for Smooth Scrolling -->
+        <script src="https://cdn.jsdelivr.net/gh/studio-freight/lenis@1.0.29/bundled/lenis.min.js"></script>
+
+        <script>
+            tailwind.config = {
+                theme: {
+                    extend: {
+                        colors: {
+                            paper: "#FDFBF9", // Warm off-white base
+                            ink: "#1a1a1a",   // Soft black for text
+                            slate: "#4b5563",
+                            subtle: "#e5e5e5",
+                            sea: "#0d9488",   // Teal
+                            ocean: "#2563eb",
+                            sun: "#d97706",   // Amber
+                            coral: "#dc2626",
+                            leaf: "#16a34a",
+                        },
+                        fontFamily: {
+                            display: ["Geist", "sans-serif"],
+                            serif: ["Instrument Serif", "serif"],
+                        },
+                        backgroundImage: {
+                            'grid-pattern': "linear-gradient(to right, #e5e5e5 1px, transparent 1px), linear-gradient(to bottom, #e5e5e5 1px, transparent 1px)",
+                        },
+                        animation: {
+                            'scan': 'scan 8s linear infinite',
+                            'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        },
+                        keyframes: {
+                            scan: {
+                                '0%': { transform: 'translateY(-100%)' },
+                                '100%': { transform: 'translateY(100%)' },
+                            }
+                        }
+                    },
+                },
+            };
+        </script>
+        <style>
+            /* Custom Scrollbar - Hidden for cleaner look with Lenis */
+            ::-webkit-scrollbar {
+                width: 0px; 
+            }
+
+            html.lenis {
+                height: auto;
+            }
+
+            .lenis.lenis-smooth {
+                scroll-behavior: auto !important;
+            }
+
+            .grain {
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                pointer-events: none;
+                z-index: 50;
+                opacity: 0.4;
+                mix-blend-mode: multiply;
+                background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.15'/%3E%3C/svg%3E");
+            }
+            
+            .glass-panel {
+                background: rgba(255, 255, 255, 0.7);
+                backdrop-filter: blur(12px);
+                border: 1px solid rgba(0, 0, 0, 0.05);
+                box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.05);
+            }
+
+            .glass-input {
+                background: rgba(255, 255, 255, 0.4);
+                backdrop-filter: blur(4px);
+                border: 1px solid rgba(26, 26, 26, 0.1);
+                transition: all 0.3s ease;
+            }
+
+            .glass-input:focus {
+                background: rgba(255, 255, 255, 0.9);
+                border-color: #0d9488;
+                box-shadow: 0 0 0 4px rgba(13, 148, 136, 0.1);
+                outline: none;
+            }
+
+            /* Animation Utility Classes */
+            .gsap-fade-in { opacity: 0; transform: translateY(20px); }
+        </style>
+    </head>
+    <body class="bg-paper text-ink font-display antialiased selection:bg-ink selection:text-white overflow-hidden h-screen flex flex-col">
+        
+        <!-- Noise Overlay -->
+        <div class="grain"></div>
+
+        <!-- Global Grid Lines -->
+        <div class="fixed inset-0 pointer-events-none z-0 opacity-[0.05] flex justify-between px-6 md:px-12 max-w-[1400px] mx-auto">
+            <div class="w-px h-full bg-ink"></div>
+            <div class="w-px h-full bg-ink hidden md:block"></div>
+            <div class="w-px h-full bg-ink hidden lg:block"></div>
+            <div class="w-px h-full bg-ink hidden md:block"></div>
+            <div class="w-px h-full bg-ink"></div>
+        </div>
+
+        <!-- Navigation -->
+        <nav class="fixed top-0 left-0 w-full z-40 border-b border-white/10 bg-ink backdrop-blur-md">
+            <!-- Nav content matches context -->
+            <div class="mx-auto flex h-20 w-full items-center justify-between px-6 md:px-8">
+                <div class="flex items-center gap-4">
+                    <!-- Mobile Menu Button (Visible only on small screens) -->
+                    <button class="md:hidden text-white/60 hover:text-white">
+                        <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 6h16M4 12h16M4 18h16" /></svg>
+                    </button>
+                    
+                    <a href="landing.html" class="group flex items-center gap-3">
+                        <img src="catalyst_text.svg" alt="Catalyst" class="h-8 w-auto transition-opacity group-hover:opacity-80">
+                    </a>
+                </div>
+
+                <div class="flex items-center gap-4">
+                    <div class="hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-leaf/10 text-leaf text-xs font-mono border border-leaf/20">
+                        <span class="w-1.5 h-1.5 rounded-full bg-leaf animate-pulse"></span>
+                        SYSTEM ONLINE
+                    </div>
+                    <div class="h-8 w-8 rounded-full bg-white/10 border border-white/20 overflow-hidden relative">
+                         <!-- Placeholder Avatar -->
+                         <div class="absolute inset-0 bg-gradient-to-br from-white/20 to-white/5"></div>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Layout Wrapper -->
+        <div class="flex h-screen pt-20 overflow-hidden relative z-10">
+            
+            <!-- Sidebar -->
+            <aside class="w-80 h-full border-r border-ink/5 bg-white/30 backdrop-blur-sm flex flex-col transition-all duration-300 -ml-80 md:ml-0" id="sidebar">
+                <div class="p-4 border-b border-ink/5 flex justify-between items-center bg-white/40">
+                    <span class="text-sm font-mono text-ink/50 uppercase tracking-widest">History</span>
+                    <button class="text-ink/40 hover:text-sea transition-colors p-1 hover:bg-black/5 rounded group" title="New Prompt">
+                        <svg class="w-4 h-4 transition-transform group-hover:rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
+                    </button>
+                </div>
+                
+                <div class="flex-1 overflow-y-auto p-3 space-y-2">
+                    
+                    <!-- Active Item -->
+                    <div class="group p-3 rounded-lg bg-white/80 border border-ink/5 shadow-sm cursor-pointer hover:border-sea/30 transition-all">
+                        <h3 class="text-base font-medium text-ink truncate font-serif">Series B Fintech CTOs</h3>
+                        <div class="flex justify-between items-start mt-1 gap-2">
+                            <p class="text-xs text-ink/50 line-clamp-2 leading-relaxed">Finding CTOs in Series B companies with research papers on LLMs...</p>
+                        </div>
+                        <div class="flex justify-between items-center mt-2 border-t border-ink/5 pt-2">
+                            <span class="text-[10px] text-ink/30 font-mono uppercase">Active Session</span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-sea shadow-[0_0_8px_rgba(13,148,136,0.6)]"></span>
+                        </div>
+                    </div>
+
+                    <!-- History Item -->
+                    <div class="group p-3 rounded-lg hover:bg-white/50 border border-transparent hover:border-ink/5 cursor-pointer transition-all opacity-80 hover:opacity-100">
+                        <h3 class="text-base font-medium text-ink/70 group-hover:text-ink truncate font-serif">YCombinator S24 Outreach</h3>
+                        <p class="text-xs text-ink/40 mt-1 truncate">Software engineers with React experience...</p>
+                        <div class="flex justify-between items-center mt-2">
+                            <span class="text-[10px] text-ink/30 font-mono">2 days ago</span>
+                        </div>
+                    </div>
+
+                    <!-- History Item -->
+                    <div class="group p-3 rounded-lg hover:bg-white/50 border border-transparent hover:border-ink/5 cursor-pointer transition-all opacity-80 hover:opacity-100">
+                        <h3 class="text-base font-medium text-ink/70 group-hover:text-ink truncate font-serif">Ex-Stripe Engineers</h3>
+                        <p class="text-xs text-ink/40 mt-1 truncate">Looking for payments infrastructure experts...</p>
+                        <div class="flex justify-between items-center mt-2">
+                            <span class="text-[10px] text-ink/30 font-mono">5 days ago</span>
+                        </div>
+                    </div>
+                     <!-- History Item -->
+                     <div class="group p-3 rounded-lg hover:bg-white/50 border border-transparent hover:border-ink/5 cursor-pointer transition-all opacity-80 hover:opacity-100">
+                        <h3 class="text-base font-medium text-ink/70 group-hover:text-ink truncate font-serif">Health Tech Founders</h3>
+                        <p class="text-xs text-ink/40 mt-1 truncate">Series A, San Francisco based...</p>
+                        <div class="flex justify-between items-center mt-2">
+                            <span class="text-[10px] text-ink/30 font-mono">1 week ago</span>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- User/Settings or Bottom Action -->
+                <div class="p-4 border-t border-ink/5 bg-white/40 backdrop-blur-md">
+                    <button class="w-full py-2 flex items-center justify-center gap-2 text-xs font-semibold text-ink/60 hover:text-ink hover:bg-white/60 rounded-md transition-all border border-transparent hover:border-ink/5 hover:shadow-sm">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                        Global Preferences
+                    </button>
+                </div>
+            </aside>
+
+            <!-- Main Content Area -->
+            <main class="flex-1 flex items-center justify-center relative z-10 overflow-y-auto h-full scrollbar-hide">
+            <!-- Background Blob -->
+            <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-gradient-to-tr from-sea/10 to-transparent blur-[100px] rounded-full pointer-events-none animate-pulse-slow"></div>
+
+            <div class="w-full max-w-[800px] px-6 relative">
+                
+                <!-- Header Text -->
+                <div class="text-center mb-10 space-y-4">
+                    <div class="inline-flex items-center gap-2 text-xs font-mono text-ink/40 uppercase tracking-[0.2em] gsap-fade-in">
+                        <span>// Mission Control</span>
+                        <div class="h-px w-8 bg-ink/20"></div>
+                        <span>AWAITING INPUT</span>
+                    </div>
+                    <h1 class="text-5xl md:text-6xl font-serif text-ink gsap-fade-in">
+                        Define your <span class="text-sea italic">targets</span>.
+                    </h1>
+                    <p class="text-ink/60 text-lg max-w-lg mx-auto gsap-fade-in">
+                        Describe your ideal prospect profile. AI will generate dorks, cross-reference your resume context, and initiate engagement.
+                    </p>
+                </div>
+
+                <!-- Input Area -->
+                <div class="glass-panel p-2 rounded-2xl gsap-fade-in relative group">
+                    <!-- Subtle border glow on hover -->
+                    <div class="absolute -inset-0.5 bg-gradient-to-r from-sea/50 to-ocean/50 rounded-2xl opacity-0 group-hover:opacity-30 transition-opacity duration-500 blur-md pointer-events-none"></div>
+
+                    <div class="relative bg-white/50 rounded-xl overflow-hidden">
+                        <textarea 
+                            class="w-full h-48 bg-transparent border-0 p-6 text-xl text-ink placeholder:text-ink/20 focus:ring-0 resize-none font-display leading-relaxed glass-input"
+                            placeholder="e.g. Find me CTOs in Series B Fintech companies who have published research on Large Language Models and have a history of contributing to PyTorch..."
+                            autofocus
+                        ></textarea>
+                        
+                        <!-- Bottom Bar inside Input -->
+                        <div class="absolute bottom-0 left-0 w-full p-4 flex justify-between items-center border-t border-ink/5 bg-white/40 backdrop-blur-sm">
+                            <div class="flex items-center gap-4 text-xs font-mono text-ink/40">
+                                <button class="hover:text-sea transition-colors flex items-center gap-2">
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" /></svg>
+                                    Attach Context
+                                </button>
+                                <button class="hover:text-sea transition-colors flex items-center gap-2">
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" /></svg>
+                                    Filter Settings
+                                </button>
+                            </div>
+
+                            <button class="group bg-ink text-white pl-6 pr-4 py-2 rounded-lg text-sm font-semibold hover:bg-sea transition-colors flex items-center gap-2 shadow-lg shadow-black/10">
+                                Ignite Agents
+                                <svg class="w-4 h-4 transition-transform group-hover:translate-x-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Prompts / Quick Start -->
+                <div class="mt-8 flex justify-center gap-4 text-xs font-mono text-ink/40 animate-pulse-slow">
+                    <span class="cursor-pointer hover:text-ink transition-colors border-b border-transparent hover:border-ink/20">Series A Founders</span>
+                    <span>•</span>
+                    <span class="cursor-pointer hover:text-ink transition-colors border-b border-transparent hover:border-ink/20">YCombinator S24</span>
+                    <span>•</span>
+                    <span class="cursor-pointer hover:text-ink transition-colors border-b border-transparent hover:border-ink/20">Ex-Stripe Engineers</span>
+                </div>
+
+            </div>
+        </main>
+        
+        </div> <!-- End Main Layout Wrapper -->
+
+        <script>
+             // Initialize Lenis
+             const lenis = new Lenis({
+                duration: 1.2,
+                easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+                smooth: true,
+            });
+
+            function raf(time) {
+                lenis.raf(time);
+                requestAnimationFrame(raf);
+            }
+            requestAnimationFrame(raf);
+
+            // Intro Animation
+            const tl = gsap.timeline();
+            
+            tl.to(".gsap-fade-in", {
+                y: 0,
+                opacity: 1,
+                duration: 1,
+                stagger: 0.15,
+                ease: "power3.out"
+            });
+        </script>
+    </body>
+</html>

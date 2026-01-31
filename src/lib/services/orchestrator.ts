@@ -105,7 +105,14 @@ export async function runCampaign(
         await log(campaign.id, 'info', 'Strategy generated', strategy);
 
         // Update campaign with dorks and reasoning
+        await log(campaign.id, 'info', 'Generating Google dorks...');
         const dorks = await generateDorks(query, strategy.platforms);
+        await log(campaign.id, 'success', 'Generated Google dorks');
+        for (const [platform, dork] of Object.entries(dorks)) {
+            if (dork) {
+                await log(campaign.id, 'info', `Dork ready: ${platform}`, { dork });
+            }
+        }
 
         await supabase
             .from('campaigns')
@@ -143,6 +150,10 @@ export async function runCampaign(
                 await log(campaign.id, 'info', `Generating search query for fallback platform: ${platform}`);
                 const fallbackDorks = await generateDorks(query, [platform]);
                 dork = fallbackDorks[platform as keyof typeof fallbackDorks];
+
+                if (dork) {
+                    await log(campaign.id, 'info', `Dork ready: ${platform}`, { dork });
+                }
 
                 // Update stored dorks
                 dorks[platform as keyof typeof dorks] = dork;
