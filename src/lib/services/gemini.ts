@@ -6,32 +6,123 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { ExtractedProfile, GeneratedDorks, Platform, SerpResult } from '@/types';
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
-const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+// User requested specifically to use this model
+const model = genAI.getGenerativeModel({ model: 'gemma-3-27b-it' });
+
+interface SearchStrategy {
+    platforms: Platform[];
+    reasoning: string;
+}
+
+/**
+ * Generate intelligent search strategy based on user query
+ */
+export async function generateSearchStrategy(query: string): Promise<SearchStrategy> {
+    const prompt = `Plan a search strategy to find prospects for: "${query}"
+
+Available platforms: linkedin, twitter, instagram, github, peerlist, dribbble, behance, medium, producthunt, threads, bluesky.
+
+Determine the SINGLE BEST platform for this specific role/persona.
+- Developers -> GitHub
+- Designers -> Dribbble or Behance
+- Founders/VCs/Tech Twitter -> Twitter or Bluesky
+- Corporate/Enterprise/Sales -> LinkedIn
+- Creators/Influencers -> Instagram or Threads
+- Writers/Bloggers -> Medium
+- Product people -> Product Hunt
+
+Return ONLY valid JSON:
+{
+  "platforms": ["single_best_platform"],
+  "reasoning": "Brief explanation of why this is the best platform"
+}`;
+
+    try {
+        const result = await model.generateContent(prompt);
+        const text = result.response.text();
+        const jsonMatch = text.match(/\{[\s\S]*\}/);
+
+        if (!jsonMatch) {
+            // Fallback to standard platforms if AI fails
+            return {
+                platforms: ['linkedin', 'twitter'],
+                reasoning: 'AI failed to plan, using defaults.'
+            };
+        }
+
+        const data = JSON.parse(jsonMatch[0]);
+        // Validate platforms are valid strings
+        return {
+            platforms: data.platforms || ['linkedin', 'twitter'],
+            reasoning: data.reasoning || 'Default strategy'
+        };
+    } catch (error) {
+        console.error('Failed to generate search strategy:', error);
+        return {
+            platforms: ['linkedin', 'twitter'],
+            reasoning: 'AI error, using defaults.'
+        };
+    }
+}
+
+/**
+ * Extract company domain from a user's bio or snippet using AI
+ * This is much more accurate than regex
+ */
+export async function extractCompanyDomain(snippet: string): Promise<string | null> {
+    const prompt = `Extract the official company website domain from this professional bio/snippet.
+    
+    Snippet: "${snippet}"
+    
+    Rules:
+    - Return ONLY the domain (e.g., "google.com", "stripe.com"). 
+    - If the person works at a university, return the university domain (e.g., "stanford.edu").
+    - If no company is clearly mentioned or implied, return "null" (string).
+    - Do not return full URLs (no https://).
+    - Return a single string.
+    
+    Domain:`
+
+    try {
+        const result = await model.generateContent(prompt);
+        const text = result.response.text().trim().toLowerCase();
+
+        if (text === 'null' || text.includes('sorry') || text.length < 4) {
+            return null;
+        }
+
+        // Cleanup if AI returns extra text
+        const cleanDomain = text.replace(/https?:\/\//, '').replace(/\/$/, '').split(' ')[0];
+        return cleanDomain;
+    } catch (error) {
+        console.error('Failed to extract domain via AI:', error);
+        return null;
+    }
+}
 
 /**
  * Generate Google Dorks for finding profiles based on user query
  */
-export async function generateDorks(query: string): Promise<GeneratedDorks> {
+export async function generateDorks(query: string, platforms: Platform[]): Promise<GeneratedDorks> {
     const prompt = `You are an expert at writing Google Dorks to find people's social media profiles.
 
 User wants to find: "${query}"
+Target Platforms: ${platforms.join(', ')}
 
-Generate optimized Google Dork queries for each platform. The dorks should be sophisticated and find relevant profiles.
+Generate optimized Google Dork queries for ONLY the requested platforms.
+The dorks should be sophisticated and find relevant profiles.
 
-Examples of good dorks:
-- LinkedIn: site:linkedin.com/in/ "google intern" "present" "bengaluru"
-- Twitter: site:twitter.com OR site:x.com "google intern" "bengaluru" -"retweet"
-- Instagram: site:instagram.com "google intern" -"/p/" -"/reels/"
-- GitHub: site:github.com "google" "intern" "bengaluru"
-- Peerlist: site:peerlist.io "google intern"
+Examples:
+- LinkedIn: site:linkedin.com/in/ "query keywords"
+- Twitter: site:twitter.com OR site:x.com "query keywords" -"retweet"
+- Dribbble: site:dribbble.com "query keywords"
+- GitHub: site:github.com "query keywords"
 
-Return ONLY valid JSON in this exact format, no other text:
+Return ONLY valid JSON in this exact format:
 {
   "linkedin": "site:linkedin.com/in/ ...",
-  "twitter": "site:twitter.com OR site:x.com ...",
-  "instagram": "site:instagram.com ...",
-  "github": "site:github.com ...",
-  "peerlist": "site:peerlist.io ..."
+  "twitter": "site:twitter.com ...",
+  ... (only for requested platforms)
 }`;
 
     const result = await model.generateContent(prompt);
@@ -98,7 +189,7 @@ If no valid profiles found, return empty array: []`;
 }
 
 /**
- * Generate personalized outreach message
+ * Generate personalized outreach message - HYPER PERSONALIZED, NON-AI SOUNDING
  */
 export async function generatePersonalizedMessage(
     userAboutMe: string,
@@ -108,30 +199,74 @@ export async function generatePersonalizedMessage(
         snippet: string | null;
     }
 ): Promise<string> {
-    const prompt = `Write a short, personalized outreach message.
+    const prompt = `You are writing a personal outreach message on behalf of someone. Your goal is to write something that sounds GENUINELY HUMAN - like a real person texting someone they want to connect with.
 
-About the sender:
+=== ABOUT THE SENDER (WHO YOU'RE WRITING FOR) ===
 ${userAboutMe}
 
-Prospect info:
-- Name: ${prospect.full_name || 'there'}
-- Platform: ${prospect.platform}
-- Context from their profile: ${prospect.snippet || 'No additional context'}
+=== ABOUT THE RECIPIENT (WHO THEY'RE REACHING OUT TO) ===
+Name: ${prospect.full_name || 'Unknown'}
+Platform: ${prospect.platform}  
+What we know about them from their profile: "${prospect.snippet || 'No specific details available'}"
 
-Write a casual, friendly message (2-3 sentences max) that:
-1. Mentions something specific about them (from snippet if available)
-2. Briefly explains why you're reaching out
-3. Has a soft call to action
+=== YOUR TASK ===
+Write a SHORT, GENUINE outreach message (2-3 sentences MAXIMUM) that a real person would actually send to start a conversation.
 
-Do NOT include subject line. Just the message body.
-Keep it under 280 characters for Twitter compatibility.`;
+=== CRITICAL RULES - FOLLOW THESE EXACTLY ===
+
+❌ NEVER use these AI-sounding phrases:
+- "I came across your profile"
+- "I noticed your work/profile/experience"
+- "I was impressed by"
+- "I'd love to connect"
+- "I believe we could"
+- "Your innovative work"
+- "Reaching out because"
+- "I hope this message finds you well"
+- "I wanted to reach out"
+
+❌ NEVER use these buzzwords:
+- leverage, synergy, innovative, cutting-edge, stellar, impressive, remarkable
+- ecosystem, streamline, optimize, scalable, robust
+
+❌ NEVER start with:
+- "Hi [Name]!" or "Hey there!" or "Hello!"
+- Any formal greeting
+
+✅ DO:
+- Sound like a real human texting a friend-of-a-friend
+- Reference something SPECIFIC about them (extract from the snippet)
+- Be casual, warm, but not overly familiar
+- Explain why you're reaching out in ONE short sentence
+- End with a soft, non-pushy question or CTA
+- Keep it under 280 characters total (Twitter length)
+- Match the platform's tone (Twitter = casual, LinkedIn = slightly more professional but still human)
+
+=== GOOD EXAMPLES (for inspiration, don't copy) ===
+${prospect.platform === 'twitter' ? `
+- "your thread on ML ops was 🔥 - working on similar infra at my startup. would love to swap notes sometime"
+- "saw you're building in climate tech - we just raised a seed for carbon tracking. think your stripe exp would be super valuable if you're open to chatting"
+- "the auth library you built is legit. working on something adjacent - 15 min call to pick your brain?"
+` : `
+- "Saw your work on the auth system at Stripe - we're tackling a similar challenge at our startup. Would you be open to a quick chat?"
+- "Your experience scaling design systems is exactly what we're looking for. Happy to share more if you're interested."
+- "Love what you're doing with open source. Working on something in the same space - would be great to connect."
+`}
+
+=== BAD EXAMPLES (ABSOLUTELY DO NOT WRITE LIKE THIS) ===
+- "I came across your impressive profile and was intrigued by your innovative work in the tech space..."
+- "Hi John! I noticed your stellar background and believe we could create amazing synergies..."
+- "I hope this message finds you well. I was impressed by your cutting-edge contributions..."
+- "I wanted to reach out because I believe your experience could be valuable to our ecosystem..."
+
+Write ONLY the message. No quotes, no "Here's the message:", just the raw message text:`;
 
     const result = await model.generateContent(prompt);
-    return result.response.text().trim();
+    return result.response.text().trim().replace(/^["']|["']$/g, ''); // Remove any quotes the model might add
 }
 
 /**
- * Generate email subject and body
+ * Generate email subject and body - HYPER PERSONALIZED, NON-AI SOUNDING
  */
 export async function generateEmail(
     userAboutMe: string,
@@ -141,27 +276,90 @@ export async function generateEmail(
         snippet: string | null;
     }
 ): Promise<{ subject: string; body: string }> {
-    const prompt = `Write a personalized cold outreach email.
+    const prompt = `You are writing a cold outreach email on behalf of someone. Your goal is to write something that sounds GENUINELY HUMAN - like a real person would write, not a marketing template.
 
-About the sender:
+=== ABOUT THE SENDER (WHO YOU'RE WRITING FOR) ===
 ${userAboutMe}
 
-Prospect info:
-- Name: ${prospect.full_name || 'there'}
-- Email: ${prospect.email}
-- Context: ${prospect.snippet || 'No additional context'}
+=== ABOUT THE RECIPIENT ===
+Name: ${prospect.full_name || 'Unknown'}
+Email: ${prospect.email}
+What we know about them: "${prospect.snippet || 'No specific details available'}"
 
-Write a professional but friendly email that:
-1. Has an engaging subject line (under 50 chars)
-2. Opens with a personalized hook
-3. Explains why you're reaching out
-4. Has a clear call to action
-5. Keeps the body under 150 words
+=== YOUR TASK ===
+Write a SHORT, GENUINE cold outreach email that feels personal and human.
 
-Return ONLY valid JSON:
+=== CRITICAL RULES FOR SUBJECT LINE ===
+❌ NEVER use these subject patterns:
+- "Quick question"
+- "Opportunity"
+- "Introduction"
+- "Following up"
+- "Re: [anything fake]"
+- "[Name] meet [Name]"
+- Anything with "synergy", "collaboration", "partnership"
+
+✅ DO:
+- Be specific and intriguing
+- Reference something about THEM
+- Keep it under 50 characters
+- Make it sound like you'd send it to a friend
+
+Good subject examples:
+- "your auth library + our infra"
+- "saw the climate tech thread"
+- "re: design systems at scale"
+- "quick q about your ML ops setup"
+
+=== CRITICAL RULES FOR BODY ===
+❌ NEVER use these phrases:
+- "I hope this email finds you well"
+- "I came across your profile/work"
+- "I was impressed by"
+- "I'm reaching out because"
+- "I believe we could"
+- "I wanted to connect"
+- "To whom it may concern"
+- Any formal pleasantries
+
+❌ NEVER use these buzzwords:
+- leverage, synergy, innovative, cutting-edge, stellar, impressive
+- ecosystem, streamline, optimize, scalable, robust, utilize
+
+✅ DO:
+- Get straight to the point (no fluff intro)
+- Reference something SPECIFIC about them from the snippet
+- Explain your ask in 1-2 sentences
+- Keep total body under 100 words
+- End with a simple, non-pushy CTA
+- Sound like a real person, not a sales bot
+
+=== GOOD EMAIL BODY EXAMPLES ===
+"Saw your thread on ML infrastructure - the points about latency vs throughput tradeoffs were spot on.
+
+We're building developer tools in the same space and facing similar challenges. Would love to get 15 min on your calendar to pick your brain if you're open to it.
+
+Either way, keep shipping 🚀
+
+- [Name]"
+
+---
+
+"Your work on the Stripe auth system keeps coming up in our eng discussions.
+
+We're scaling our own auth layer and running into edge cases around session management. Would you be open to a quick call? Happy to share what we've learned too.
+
+[Name]"
+
+=== BAD EMAIL BODY EXAMPLES (DO NOT WRITE LIKE THIS) ===
+"I hope this email finds you well! I came across your impressive profile and was intrigued by your innovative work in the technology space. I believe we could create amazing synergies together..."
+
+"Dear [Name], I am reaching out because I noticed your stellar background and wanted to explore potential collaboration opportunities..."
+
+Return ONLY valid JSON with no extra text:
 {
-  "subject": "...",
-  "body": "..."
+  "subject": "your subject here",
+  "body": "your email body here"
 }`;
 
     const result = await model.generateContent(prompt);
