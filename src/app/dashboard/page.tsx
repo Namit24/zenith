@@ -15,7 +15,6 @@ export default function DashboardPage() {
 
   // Load data on mount
   useEffect(() => {
-    loadUserInfo();
     loadCampaigns();
 
     // GSAP animation for initial elements
@@ -30,23 +29,6 @@ export default function DashboardPage() {
     }, containerRef);
     return () => ctx.revert();
   }, []);
-
-  const loadUserInfo = async () => {
-    try {
-      const res = await fetch("/api/user-info");
-      const data = await res.json();
-
-      if (data.userInfo) {
-        // Profile exists, good to go
-      } else {
-        // Redirect to settings for onboarding
-        toast.info("Please set up your profile first.");
-        window.location.href = "/dashboard/settings";
-      }
-    } catch (error) {
-      console.error("Failed to load user info:", error);
-    }
-  };
 
   const loadCampaigns = async () => {
     try {

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { createContext, useContext, useState, useCallback, useRef } from "react";
-import { speak, queueSpeak, textToSpeech, playAudio } from "@/lib/services/elevenlabs";
+import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from "react";
+import { speak, queueSpeak, clearAudioQueue } from "@/lib/services/elevenlabs";
 
 interface VoiceContextType {
     isSpeaking: boolean;
@@ -18,32 +18,56 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     const [isVoiceEnabled, setIsVoiceEnabled] = useState(true);
     const audioRef = useRef<HTMLAudioElement | null>(null);
 
-    const toggleVoice = useCallback(() => {
-        setIsVoiceEnabled(prev => !prev);
-        // Stop any current audio if disabling
-        if (isVoiceEnabled && audioRef.current) {
-            audioRef.current.pause();
-            audioRef.current = null;
+    // Load voice preference from localStorage on mount
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            const saved = localStorage.getItem('voice-enabled');
+            if (saved !== null) {
+                setIsVoiceEnabled(saved === 'true');
+            }
         }
-    }, [isVoiceEnabled]);
+    }, []);
+
+    const toggleVoice = useCallback(() => {
+        setIsVoiceEnabled(prev => {
+            const newValue = !prev;
+            // Save preference
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('voice-enabled', String(newValue));
+            }
+            // Clear queue if disabling
+            if (!newValue) {
+                clearAudioQueue();
+                if (audioRef.current) {
+                    audioRef.current.pause();
+                    audioRef.current = null;
+                }
+            }
+            return newValue;
+        });
+    }, []);
 
     const speakNow = useCallback(async (text: string) => {
-        if (!isVoiceEnabled) return;
+        if (!isVoiceEnabled || !text || text.trim().length === 0) return;
 
         setIsSpeaking(true);
         try {
             await speak(text);
+        } catch (error) {
+            console.error('[VoiceContext] speakNow error:', error);
         } finally {
             setIsSpeaking(false);
         }
     }, [isVoiceEnabled]);
 
     const speakQueued = useCallback(async (text: string) => {
-        if (!isVoiceEnabled) return;
+        if (!isVoiceEnabled || !text || text.trim().length === 0) return;
 
         setIsSpeaking(true);
         try {
             await queueSpeak(text);
+        } catch (error) {
+            console.error('[VoiceContext] speakQueued error:', error);
         } finally {
             setIsSpeaking(false);
         }

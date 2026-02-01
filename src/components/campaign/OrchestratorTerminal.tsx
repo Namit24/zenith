@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { Terminal as TerminalIcon } from "lucide-react";
+import { useVoice } from "@/components/VoiceContext";
 
 interface LogEntry {
     timestamp: string;
@@ -7,15 +8,46 @@ interface LogEntry {
     message: string;
 }
 
-export function OrchestratorTerminal({ logs }: { logs: LogEntry[] | null }) {
+interface OrchestratorTerminalProps {
+    logs: LogEntry[] | null;
+    enableNarration?: boolean;
+}
+
+export function OrchestratorTerminal({ logs, enableNarration = false }: OrchestratorTerminalProps) {
     const scrollRef = useRef<HTMLDivElement>(null);
     const [displayLogs, setDisplayLogs] = useState<LogEntry[]>([]);
+    const lastNarratedIndex = useRef<number>(-1);
+    const { speakQueued, isVoiceEnabled } = useVoice();
+
+    // Narrate new logs as they appear
+    const narrateLog = useCallback((log: LogEntry) => {
+        if (!enableNarration || !isVoiceEnabled) return;
+        
+        // Skip certain log types for narration
+        if (log.type === 'dim' || log.type === 'code') return;
+        
+        // Clean up message for narration
+        let message = log.message;
+        // Remove technical prefixes
+        message = message.replace(/^(Hunter|Dork ready|Searching):\s*/i, '');
+        // Skip very short messages
+        if (message.length < 10) return;
+        
+        speakQueued(message);
+    }, [enableNarration, isVoiceEnabled, speakQueued]);
 
     useEffect(() => {
         if (!logs) return;
-        // Simple effect to update logs, could add typing effect here if desired
+        
+        // Narrate new logs
+        if (enableNarration && logs.length > lastNarratedIndex.current + 1) {
+            const newLogs = logs.slice(lastNarratedIndex.current + 1);
+            newLogs.forEach(narrateLog);
+            lastNarratedIndex.current = logs.length - 1;
+        }
+        
         setDisplayLogs(logs);
-    }, [logs]);
+    }, [logs, enableNarration, narrateLog]);
 
     useEffect(() => {
         if (scrollRef.current) {

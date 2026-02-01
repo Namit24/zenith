@@ -3,12 +3,13 @@
 import { useState, useEffect, use, useRef } from "react";
 import { toast } from "sonner";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useVoice } from "@/components/VoiceContext";
 import { CampaignStats } from "@/components/campaign/CampaignStats";
 import { OrchestratorTerminal } from "@/components/campaign/OrchestratorTerminal";
 import { ProspectsList } from "@/components/campaign/ProspectsList";
 import gsap from "gsap";
-import { ArrowLeft, Loader2, Edit, Play } from "lucide-react";
+import { ArrowLeft, Loader2, Edit, Play, Square, Trash2 } from "lucide-react";
 import { Prospect } from "@/types";
 
 interface LogEntry {
@@ -30,10 +31,14 @@ interface Campaign {
 
 export default function CampaignPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = use(params);
+    const router = useRouter();
     const [campaign, setCampaign] = useState<Campaign | null>(null);
     const [prospects, setProspects] = useState<Prospect[]>([]);
     const [loading, setLoading] = useState(true);
+    const [stopping, setStopping] = useState(false);
+    const [deleting, setDeleting] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
+    const abortControllerRef = useRef<AbortController | null>(null);
 
     // Animate in
     useEffect(() => {
@@ -71,15 +76,69 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
     useEffect(() => {
         if (campaign?.status === 'pending') {
             console.log("Triggering campaign run...");
-            fetch(`/api/campaigns/${id}/run`, { method: 'POST' })
+            abortControllerRef.current = new AbortController();
+            fetch(`/api/campaigns/${id}/run`, { 
+                method: 'POST',
+                signal: abortControllerRef.current.signal
+            })
                 .then(res => res.json())
                 .then(data => {
                     if (data.error) toast.error("Failed to start campaign: " + data.error);
                     else toast.info("Campaign started!");
                 })
-                .catch(err => console.error("Trigger failed", err));
+                .catch(err => {
+                    if (err.name !== 'AbortError') {
+                        console.error("Trigger failed", err);
+                    }
+                });
         }
+        
+        return () => {
+            // Cleanup abort controller on unmount
+            if (abortControllerRef.current) {
+                abortControllerRef.current.abort();
+            }
+        };
     }, [campaign?.status, id]);
+
+    const stopCampaign = async () => {
+        setStopping(true);
+        try {
+            // Abort ongoing request
+            if (abortControllerRef.current) {
+                abortControllerRef.current.abort();
+            }
+            // Mark campaign as stopped
+            await fetch(`/api/campaigns/${id}/stop`, { method: 'POST' });
+            toast.success("Campaign stopped");
+            loadCampaign();
+        } catch (error) {
+            toast.error("Failed to stop campaign");
+        }
+        setStopping(false);
+    };
+
+    const deleteCampaign = async () => {
+        if (!confirm("Are you sure you want to delete this campaign? This action cannot be undone.")) {
+            return;
+        }
+        setDeleting(true);
+        try {
+            const res = await fetch(`/api/campaigns/${id}`, { method: 'DELETE' });
+            if (res.ok) {
+                toast.success("Campaign deleted");
+                // Notify sidebar to refresh
+                window.dispatchEvent(new CustomEvent('campaign-deleted'));
+                router.push("/dashboard");
+            } else {
+                const data = await res.json();
+                toast.error(data.error || "Failed to delete campaign");
+            }
+        } catch (error) {
+            toast.error("Failed to delete campaign");
+        }
+        setDeleting(false);
+    };
 
     const loadCampaign = async (isPolling = false) => {
         try {
@@ -178,9 +237,29 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
 
                         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
                             <div className="flex flex-col gap-3 max-w-2xl">
-                                <h1 className="font-serif text-6xl text-metallic-dark leading-[0.9] tracking-tight">{campaign.query}</h1>
+                                <div className="flex items-center gap-3">
+                                    <h1 className="font-serif text-6xl text-metallic-dark leading-[0.9] tracking-tight">{campaign.query}</h1>
+                                    {(campaign.status !== 'completed' && campaign.status !== 'failed') && (
+                                        <button
+                                            onClick={stopCampaign}
+                                            disabled={stopping}
+                                            className="p-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 transition-colors disabled:opacity-50"
+                                            title="Stop campaign"
+                                        >
+                                            <Square className="w-4 h-4" />
+                                        </button>
+                                    )}
+                                </div>
                                 <p className="text-stone-500 font-medium">Outreach campaign active. Orchestrated by Catalyst Agent.</p>
                             </div>
+                            <button
+                                onClick={deleteCampaign}
+                                disabled={deleting}
+                                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-stone-100 hover:bg-red-50 text-stone-500 hover:text-red-600 transition-colors disabled:opacity-50 text-sm font-medium"
+                            >
+                                <Trash2 className="w-4 h-4" />
+                                {deleting ? "Deleting..." : "Delete"}
+                            </button>
                         </div>
                     </div>
 
@@ -197,7 +276,7 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
 
                     {/* Terminal */}
                     <div className="gsap-fade-in opacity-0 translate-y-5">
-                        <OrchestratorTerminal logs={campaign.logs} />
+                        <OrchestratorTerminal logs={campaign.logs} enableNarration={true} />
                     </div>
 
                     {/* Prospects */}

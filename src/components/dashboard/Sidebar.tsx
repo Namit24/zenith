@@ -22,6 +22,16 @@ export function Sidebar() {
 
     useEffect(() => {
         fetchCampaigns();
+
+        // Listen for campaign deletions to refresh the list
+        const handleCampaignDeleted = () => {
+            fetchCampaigns();
+        };
+        window.addEventListener('campaign-deleted', handleCampaignDeleted);
+        
+        return () => {
+            window.removeEventListener('campaign-deleted', handleCampaignDeleted);
+        };
     }, []);
 
     const fetchCampaigns = async () => {

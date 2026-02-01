@@ -82,7 +82,7 @@ export default function LoginPage() {
                 {/* Header */}
                 <div className="text-center mb-8 space-y-2 gsap-fade-in opacity-0 translate-y-5">
                     <div className="inline-flex items-center gap-3 justify-center mb-6">
-                        <Image src="/assets/catalyst_text.svg" alt="Catalyst" width={150} height={40} className="h-12 w-auto" priority />
+                        <Image src="/assets/catalyst_text.svg" alt="Catalyst" width={150} height={40} className="h-12 w-auto [filter:invert(1)]" priority />
                     </div>
                     <h1 className="text-3xl font-serif text-ink">Welcome back.</h1>
                     <p className="text-ink/60">{isSignUp ? "Create credentials to access the terminal." : "Enter your credentials to access the terminal."}</p>

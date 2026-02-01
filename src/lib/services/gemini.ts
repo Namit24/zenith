@@ -15,6 +15,63 @@ interface SearchStrategy {
 }
 
 /**
+ * Safely parse JSON from AI response, handling common formatting issues
+ */
+function safeJsonParse<T>(text: string, fallback?: T): T {
+    // Extract JSON from response
+    const jsonMatch = text.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
+    if (!jsonMatch) {
+        if (fallback !== undefined) return fallback;
+        throw new Error('No JSON found in AI response');
+    }
+
+    try {
+        // Clean up common JSON issues from AI responses
+        let jsonStr = jsonMatch[0]
+            .replace(/,\s*}/g, '}')           // Remove trailing commas before }
+            .replace(/,\s*]/g, ']')           // Remove trailing commas before ]
+            .replace(/[\x00-\x1F\x7F]/g, ' ') // Remove control characters
+            .trim();
+        
+        return JSON.parse(jsonStr) as T;
+    } catch (parseError) {
+        // Try a more aggressive fix for unescaped quotes in string values
+        // This handles cases like: "key": "value with -"unescaped" quotes"
+        try {
+            let fixedJson = jsonMatch[0];
+            
+            // Remove trailing commas
+            fixedJson = fixedJson.replace(/,(\s*[}\]])/g, '$1');
+            
+            // Extract each line and fix quote issues within values
+            const lines = fixedJson.split('\n');
+            const fixedLines = lines.map(line => {
+                // Match key-value pairs like "key": "value"
+                const kvMatch = line.match(/^(\s*"[^"]+"\s*:\s*")(.*)(",?\s*)$/);
+                if (kvMatch) {
+                    const [, prefix, value, suffix] = kvMatch;
+                    // Escape unescaped quotes in the value (quotes not preceded by backslash)
+                    const fixedValue = value.replace(/(?<!\\)"/g, '\\"');
+                    return prefix + fixedValue + suffix;
+                }
+                return line;
+            });
+            
+            fixedJson = fixedLines.join('\n')
+                .replace(/,(\s*[}\]])/g, '$1')  // Remove trailing commas again
+                .replace(/[\x00-\x1F\x7F]/g, ' ');
+            
+            return JSON.parse(fixedJson) as T;
+        } catch (secondError) {
+            console.error('[Gemini] JSON parse error:', parseError);
+            console.error('[Gemini] Raw text:', text.substring(0, 500));
+            if (fallback !== undefined) return fallback;
+            throw new Error(`Failed to parse JSON from AI response: ${parseError}`);
+        }
+    }
+}
+
+/**
  * Generate intelligent search strategy based on user query
  */
 export async function generateSearchStrategy(query: string): Promise<SearchStrategy> {
@@ -41,17 +98,12 @@ Return ONLY valid JSON:
     try {
         const result = await model.generateContent(prompt);
         const text = result.response.text();
-        const jsonMatch = text.match(/\{[\s\S]*\}/);
-
-        if (!jsonMatch) {
-            // Fallback to standard platforms if AI fails
-            return {
-                platforms: ['linkedin', 'twitter'],
-                reasoning: 'AI failed to plan, using defaults.'
-            };
-        }
-
-        const data = JSON.parse(jsonMatch[0]);
+        
+        const data = safeJsonParse<{ platforms?: Platform[]; reasoning?: string }>(text, {
+            platforms: ['linkedin', 'twitter'],
+            reasoning: 'AI failed to plan, using defaults.'
+        });
+        
         // Validate platforms are valid strings
         return {
             platforms: data.platforms || ['linkedin', 'twitter'],
@@ -110,32 +162,56 @@ export async function generateDorks(query: string, platforms: Platform[]): Promi
 User wants to find: "${query}"
 Target Platforms: ${platforms.join(', ')}
 
-Generate optimized Google Dork queries for ONLY the requested platforms.
-The dorks should be sophisticated and find relevant profiles.
+IMPORTANT RULES:
+1. Extract the person's name and key identifiers from the query
+2. Create simple, effective dorks that will find the person
+3. Do NOT use quotes inside the dork values (use simple terms separated by spaces)
+4. Keep dorks simple - combining name + site restriction is often enough
 
-Examples:
-- LinkedIn: site:linkedin.com/in/ "query keywords"
-- Twitter: site:twitter.com OR site:x.com "query keywords" -"retweet"
-- Dribbble: site:dribbble.com "query keywords"
-- GitHub: site:github.com "query keywords"
+Examples of GOOD dorks:
+- LinkedIn: site:linkedin.com/in/ John Smith Google
+- Twitter: site:twitter.com John Smith developer
+- GitHub: site:github.com johndoe python
 
-Return ONLY valid JSON in this exact format:
+Examples of BAD dorks (avoid these):
+- Complex dorks with -"retweet" or multiple OR clauses
+- Dorks with special characters that may break
+
+Return ONLY valid JSON (no trailing commas):
 {
-  "linkedin": "site:linkedin.com/in/ ...",
-  "twitter": "site:twitter.com ...",
-  ... (only for requested platforms)
+  "linkedin": "site:linkedin.com/in/ PersonName Keywords",
+  "twitter": "site:twitter.com PersonName Keywords"
 }`;
 
     const result = await model.generateContent(prompt);
     const text = result.response.text();
 
-    // Extract JSON from response
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-        throw new Error('Failed to parse dorks from AI response');
+    // Create fallback dorks - extract likely name from query
+    const fallbackDorks: GeneratedDorks = {};
+    
+    // Try to extract a name from the query (simple heuristic)
+    const nameMatch = query.match(/(?:find|about|contact|reach)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/i) 
+        || query.match(/([A-Z][a-z]+\s+[A-Z][a-z]+)/);
+    const extractedName = nameMatch ? nameMatch[1] : query;
+    
+    for (const platform of platforms) {
+        const siteMap: Record<string, string> = {
+            linkedin: 'linkedin.com/in/',
+            twitter: 'twitter.com',
+            github: 'github.com',
+            instagram: 'instagram.com',
+            dribbble: 'dribbble.com',
+            behance: 'behance.net',
+            medium: 'medium.com',
+            producthunt: 'producthunt.com',
+            peerlist: 'peerlist.io',
+            threads: 'threads.net',
+            bluesky: 'bsky.app',
+        };
+        fallbackDorks[platform] = `site:${siteMap[platform] || platform + '.com'} ${extractedName}`;
     }
 
-    return JSON.parse(jsonMatch[0]) as GeneratedDorks;
+    return safeJsonParse<GeneratedDorks>(text, fallbackDorks);
 }
 
 /**
@@ -177,16 +253,7 @@ If no valid profiles found, return empty array: []`;
     const result = await model.generateContent(prompt);
     const text = result.response.text();
 
-    const jsonMatch = text.match(/\[[\s\S]*\]/);
-    if (!jsonMatch) {
-        return [];
-    }
-
-    try {
-        return JSON.parse(jsonMatch[0]) as ExtractedProfile[];
-    } catch {
-        return [];
-    }
+    return safeJsonParse<ExtractedProfile[]>(text, []);
 }
 
 /**
@@ -366,12 +433,10 @@ Return ONLY valid JSON with no extra text:
     const result = await model.generateContent(prompt);
     const text = result.response.text();
 
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-        throw new Error('Failed to generate email');
-    }
-
-    return JSON.parse(jsonMatch[0]);
+    return safeJsonParse<{ subject: string; body: string }>(text, {
+        subject: `Quick question`,
+        body: `Hey${prospect.full_name ? ` ${prospect.full_name.split(' ')[0]}` : ''},\n\nWanted to reach out - would love to connect.\n\nBest`
+    });
 }
 
 /**
@@ -456,10 +521,8 @@ Return ONLY valid JSON:
     const result = await model.generateContent(prompt);
     const text = result.response.text();
 
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-        throw new Error('Failed to generate follow-up email');
-    }
-
-    return JSON.parse(jsonMatch[0]);
+    return safeJsonParse<{ subject: string; body: string }>(text, {
+        subject: `re: ${originalSubject.slice(0, 30)}`,
+        body: `Hey${prospect.full_name ? ` ${prospect.full_name.split(' ')[0]}` : ''},\n\nJust following up on my last email. Would love to connect if you have a moment.\n\nBest`
+    });
 }

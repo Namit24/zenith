@@ -102,7 +102,7 @@ export async function runCampaign(
         // 2. AI Planning Phase
         await supabase.from('campaigns').update({ status: 'planning' }).eq('id', campaign.id);
         const strategy = await generateSearchStrategy(query);
-        await log(campaign.id, 'info', 'Strategy generated', strategy);
+        await log(campaign.id, 'info', `Strategy: ${strategy.reasoning}`, { platforms: strategy.platforms });
 
         // Update campaign with dorks and reasoning
         await log(campaign.id, 'info', 'Generating Google dorks...');
