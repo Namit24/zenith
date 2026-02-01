@@ -37,6 +37,7 @@ export interface Prospect {
     email_confidence: number | null;
     email_sent: boolean;
     twitter_numeric_id: string | null;
+    replied: boolean;
     created_at: string;
 }
 
