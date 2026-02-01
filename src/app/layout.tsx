@@ -1,15 +1,24 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Geist, Instrument_Serif } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { BackgroundInboxMonitor } from "@/components/BackgroundInboxMonitor";
 import { VoiceProvider } from "@/components/VoiceContext";
-import { FloatingMuteButton } from "@/components/FloatingMuteButton";
 
-const inter = Inter({ subsets: ["latin"] });
+const geist = Geist({
+  subsets: ["latin"],
+  variable: "--font-display",
+});
+
+const instrumentSerif = Instrument_Serif({
+  weight: "400",
+  subsets: ["latin"],
+  style: ["normal", "italic"],
+  variable: "--font-serif",
+});
 
 export const metadata: Metadata = {
-  title: "Zenith Catalyst - Outbound Platform",
+  title: "Catalyst — Autonomous Outbound",
   description: "AI-powered prospect discovery and outreach",
 };
 
@@ -19,13 +28,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className={inter.className}>
+    <html lang="en" className={`${geist.variable} ${instrumentSerif.variable}`}>
+      <body className="font-display antialiased">
         <VoiceProvider>
           {children}
           <Toaster />
           <BackgroundInboxMonitor />
-          <FloatingMuteButton />
         </VoiceProvider>
       </body>
     </html>

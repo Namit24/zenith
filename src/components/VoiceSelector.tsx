@@ -4,6 +4,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { VOICE_OPTIONS } from "@/lib/services/audio-email";
 import { speak } from "@/lib/services/elevenlabs";
+import { Play, Volume2 } from "lucide-react";
+import { useVoice } from "@/components/VoiceContext";
+import { toast } from "sonner";
 
 interface VoiceSelectorProps {
     selectedVoiceId: string;
@@ -12,8 +15,14 @@ interface VoiceSelectorProps {
 
 export function VoiceSelector({ selectedVoiceId, onSelect }: VoiceSelectorProps) {
     const [playingId, setPlayingId] = useState<string | null>(null);
+    const { isVoiceEnabled } = useVoice();
 
     const playPreview = async (voice: typeof VOICE_OPTIONS[0]) => {
+        if (!isVoiceEnabled) {
+            toast.error("Voice output is muted. Enable it in the sidebar to hear previews.");
+            return;
+        }
+
         if (playingId === voice.id) {
             // Logic to stop would go here if we had a handle on the audio context
             // For now, simpler to just let it finish short clip
@@ -42,7 +51,7 @@ export function VoiceSelector({ selectedVoiceId, onSelect }: VoiceSelectorProps)
                         className={`
                             flex items-center justify-between p-3 rounded-lg border-2 cursor-pointer transition-all
                             ${selectedVoiceId === voice.id
-                                ? "border-blue-500 bg-blue-50"
+                                ? "border-sea bg-sea/5"
                                 : "border-gray-200 hover:border-gray-300"
                             }
                         `}
@@ -50,9 +59,9 @@ export function VoiceSelector({ selectedVoiceId, onSelect }: VoiceSelectorProps)
                     >
                         <div className="flex-1">
                             <div className="flex items-center gap-2">
-                                <span className="font-medium">{voice.name}</span>
+                                <span className="font-medium text-ink">{voice.name}</span>
                                 {selectedVoiceId === voice.id && (
-                                    <span className="text-xs bg-blue-500 text-white px-2 py-0.5 rounded">Selected</span>
+                                    <span className="text-xs bg-sea text-white px-2 py-0.5 rounded font-bold">Selected</span>
                                 )}
                             </div>
                             <p className="text-sm text-gray-500">{voice.description}</p>
@@ -68,7 +77,7 @@ export function VoiceSelector({ selectedVoiceId, onSelect }: VoiceSelectorProps)
                             className="ml-2 min-w-[100px]"
                             disabled={playingId !== null && playingId !== voice.id}
                         >
-                            {playingId === voice.id ? "🔊 Playing..." : "▶️ Preview"}
+                            {playingId === voice.id ? <><Volume2 className="w-4 h-4 mr-2 animate-pulse" /> Playing...</> : <><Play className="w-4 h-4 mr-2" /> Preview</>}
                         </Button>
                     </div>
                 ))}

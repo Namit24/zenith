@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { Mic, Square } from "lucide-react";
 
 interface VoiceInputProps {
     onTranscript: (text: string) => void;
@@ -37,6 +38,7 @@ export function VoiceInputButton({ onTranscript, disabled }: VoiceInputProps) {
         };
 
         recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
+            if (event.error === 'aborted') return; // Ignore voluntary aborts
             console.error('Speech recognition error:', event.error);
             setIsListening(false);
         };
@@ -79,9 +81,9 @@ export function VoiceInputButton({ onTranscript, disabled }: VoiceInputProps) {
             title={isListening ? "Stop listening" : "Click to speak"}
         >
             {isListening ? (
-                <span className="text-lg">🔴</span>
+                <span className="text-lg"><Square className="w-4 h-4 fill-current" /></span>
             ) : (
-                <span className="text-lg">🎤</span>
+                <span className="text-lg"><Mic className="w-4 h-4" /></span>
             )}
         </Button>
     );

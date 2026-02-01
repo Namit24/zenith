@@ -34,8 +34,9 @@ export async function middleware(request: NextRequest) {
     } = await supabase.auth.getUser();
 
     // Public routes that don't require auth
+    // We explicitly check for '/' to allow the landing page
     const publicPaths = ['/login', '/api/auth'];
-    const isPublicPath = publicPaths.some(path =>
+    const isPublicPath = request.nextUrl.pathname === '/' || publicPaths.some(path =>
         request.nextUrl.pathname.startsWith(path)
     );
 
@@ -49,7 +50,7 @@ export async function middleware(request: NextRequest) {
     // Redirect authenticated users away from login
     if (user && request.nextUrl.pathname === '/login') {
         const url = request.nextUrl.clone();
-        url.pathname = '/';
+        url.pathname = '/dashboard';
         return NextResponse.redirect(url);
     }
 
