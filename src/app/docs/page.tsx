@@ -88,7 +88,6 @@ export default function DocsPage() {
                             className="h-7 w-auto transition-opacity group-hover:opacity-80"
                             priority
                         />
-                        <span className="text-white/30 text-sm font-mono">/docs</span>
                     </Link>
 
                     <Link
