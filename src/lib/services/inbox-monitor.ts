@@ -147,6 +147,18 @@ export async function processInboxForUser(userId: string): Promise<ProcessResult
                     campaign_id: email.prospect?.campaign_id,
                 });
 
+                // Send email alert to user
+                await sendNotificationEmail(
+                    userId,
+                    `[Catalyst] Reply from ${email.prospect?.full_name || 'Prospect'}`,
+                    `
+                    <h2>Reply Received</h2>
+                    <p><strong>${email.prospect?.full_name || 'A prospect'}</strong> has replied to your email.</p>
+                    <p>Subject: ${email.subject}</p>
+                    <p><a href="${process.env.NEXT_PUBLIC_APP_URL}/dashboard/campaign/${email.prospect?.campaign_id}">View in Dashboard</a></p>
+                    `
+                );
+
                 result.repliesFound++;
                 console.log(`Reply found for email ${email.id}`);
             } else {
@@ -278,6 +290,18 @@ async function sendFollowupIfEligible(
         campaign_id: email.prospect?.campaign_id,
     });
 
+    // Send email alert to user
+    await sendNotificationEmail(
+        userId,
+        `[Catalyst] Follow-up #${followupNumber} sent`,
+        `
+        <h2>Follow-up Sent</h2>
+        <p>Values sent to: <strong>${email.prospect?.full_name || email.prospect?.email}</strong></p>
+        <p>Subject: ${subject}</p>
+        <p><em>This is an automated message.</em></p>
+        `
+    );
+
     console.log(`Follow-up #${followupNumber} sent to ${email.prospect?.email}`);
     return true;
 }
@@ -315,4 +339,43 @@ export async function processAllUsersInbox(): Promise<{
         totalReplies,
         totalFollowups,
     };
+}
+
+/**
+ * Helper to send a notification email to the user
+ */
+async function sendNotificationEmail(userId: string, subject: string, htmlBody: string) {
+    const supabase = await createClient();
+
+    // Get user's email tokens
+    const { data: tokens } = await supabase
+        .from('user_gmail_tokens')
+        .select('*')
+        .eq('user_id', userId)
+        .single();
+
+    if (!tokens) return;
+
+    // Refresh token if needed
+    let accessToken = tokens.access_token;
+    const tokenExpiry = new Date(tokens.token_expiry);
+
+    if (tokenExpiry < new Date()) {
+        const refreshed = await refreshAccessToken(tokens.refresh_token);
+        if (refreshed) {
+            accessToken = refreshed.access_token;
+        } else {
+            return;
+        }
+    }
+
+    // Send email to SELF
+    await sendEmailWithTracking(
+        accessToken,
+        tokens.refresh_token,
+        tokens.email, // Send to self
+        subject,
+        htmlBody,
+        tokens.email // From self
+    );
 }

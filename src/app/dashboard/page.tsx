@@ -109,7 +109,7 @@ export default function DashboardPage() {
           <div className="absolute bottom-0 left-0 w-full p-4 flex justify-between items-center border-t border-ink/5 bg-white/40 backdrop-blur-sm">
             <div className="flex items-center gap-2">
               <div className="flex items-center gap-2 bg-white/50 rounded-lg px-2 border border-ink/5 focus-within:border-sea/50 focus-within:ring-1 focus-within:ring-sea/50 transition-all">
-                <span className="text-m font-mono text-ink/70 uppercase tracking-wide whitespace-nowrap">Prospects</span>
+                <span className="text-sm font-mono text-ink/70 uppercase tracking-wide whitespace-nowrap">Prospects</span>
                 <input
                   type="number"
                   min="1"

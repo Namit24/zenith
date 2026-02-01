@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/popover";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
+import { Bell } from "lucide-react";
 
 interface Notification {
     id: string;
@@ -115,10 +116,14 @@ export function NotificationBell() {
     return (
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-                <Button variant="ghost" size="sm" className="relative">
-                    <span className="text-lg">🔔</span>
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    className="relative w-9 h-9 rounded-full text-ink/40 hover:text-ink/80 hover:bg-white/60"
+                >
+                    <Bell className="w-4 h-4" />
                     {notifications.length > 0 && (
-                        <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-medium">
+                        <span className="absolute top-1 right-1 bg-sea text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center border border-white">
                             {notifications.length > 9 ? "9+" : notifications.length}
                         </span>
                     )}

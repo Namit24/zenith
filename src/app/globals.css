@@ -19,7 +19,8 @@
   --color-metallic-dark: #1c1c1c;
 
   --font-mono: "JetBrains Mono", monospace;
-  --font-display: "Inter", system-ui, sans-serif;
+  --font-display: var(--font-display);
+  --font-serif: var(--font-serif);
 
   /* Shadows must be defined as --shadow-* */
   --shadow-glass: 0 8px 32px 0 rgba(31, 38, 135, 0.05);
