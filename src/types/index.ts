@@ -33,6 +33,7 @@ export interface Prospect {
     username: string | null;
     full_name: string | null;
     serp_snippet: string | null;
+    photo_url?: string | null;
     email: string | null;
     email_confidence: number | null;
     email_sent: boolean;
@@ -88,6 +89,7 @@ export interface GeneratedDorks {
     instagram?: string;
     github?: string;
     peerlist?: string;
+    [key: string]: string | undefined;
 }
 
 // SerpAPI Response
@@ -96,6 +98,7 @@ export interface SerpResult {
     link: string;
     snippet: string;
     position: number;
+    thumbnail?: string | null;
 }
 
 export interface SerpAPIResponse {
@@ -109,6 +112,7 @@ export interface ExtractedProfile {
     username: string;
     full_name: string;
     snippet: string;
+    photo_url?: string;
 }
 
 // Hunter.io Response

@@ -29,9 +29,14 @@ export async function middleware(request: NextRequest) {
         }
     );
 
-    const {
-        data: { user },
-    } = await supabase.auth.getUser();
+    let user = null;
+    try {
+        const { data } = await supabase.auth.getUser();
+        user = data.user;
+    } catch (error) {
+        // Auth fetch failed, treat as unauthenticated
+        console.error('Middleware auth error:', error);
+    }
 
     // Public routes that don't require auth
     // We explicitly check for '/' to allow the landing page
@@ -42,6 +47,11 @@ export async function middleware(request: NextRequest) {
 
     // Redirect unauthenticated users to login
     if (!user && !isPublicPath) {
+        // Return 401 for API routes instead of redirecting
+        if (request.nextUrl.pathname.startsWith('/api/')) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
         const url = request.nextUrl.clone();
         url.pathname = '/login';
         return NextResponse.redirect(url);

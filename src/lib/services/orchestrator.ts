@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { generateDorks, extractProfiles, generateEmail, generateSearchStrategy, extractCompanyDomain } from '@/lib/services/gemini';
 import { executeSearch } from '@/lib/services/serpapi';
 import { findEmail, splitName } from '@/lib/services/hunter';
-import { getTwitterNumericId } from '@/lib/services/twitter';
+import { getTwitterNumericId, getProfilePhotoUrl } from '@/lib/services/twitter';
 import { sendEmailWithTracking, sendEmailWithAudioAttachment, refreshAccessToken } from '@/lib/services/gmail';
 import { generateAudioForEmail, createAudioEmailBody } from '@/lib/services/audio-email';
 import { Campaign, ExtractedProfile, Prospect, Platform } from '@/types';
@@ -211,6 +211,9 @@ export async function runCampaign(
         await supabase.from('campaigns').update({ status: 'enriching' }).eq('id', campaign.id);
 
         for (const profile of uniqueProfiles) {
+            // Always generate a photo URL using ui-avatars.com (never fails)
+            const photoUrl = getProfilePhotoUrl(profile.full_name, profile.username);
+
             const { data: prospect } = await supabase.from('prospects').insert({
                 campaign_id: campaign.id,
                 platform: profile.platform,
@@ -218,6 +221,7 @@ export async function runCampaign(
                 username: profile.username,
                 full_name: profile.full_name,
                 serp_snippet: profile.snippet,
+                photo_url: photoUrl || null,
             }).select().single();
 
             if (prospect) {

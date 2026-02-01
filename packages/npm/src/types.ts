@@ -2,17 +2,17 @@
 // Catalyst SDK - Type Definitions
 // ==============================================================================
 
-export type Platform = 
-  | 'linkedin' 
-  | 'twitter' 
-  | 'instagram' 
-  | 'github' 
-  | 'peerlist' 
-  | 'dribbble' 
-  | 'behance' 
-  | 'medium' 
-  | 'producthunt' 
-  | 'threads' 
+export type Platform =
+  | 'linkedin'
+  | 'twitter'
+  | 'instagram'
+  | 'github'
+  | 'peerlist'
+  | 'dribbble'
+  | 'behance'
+  | 'medium'
+  | 'producthunt'
+  | 'threads'
   | 'bluesky';
 
 export interface CatalystConfig {
@@ -47,6 +47,7 @@ export interface SerpResult {
   link: string;
   snippet: string;
   position: number;
+  thumbnail?: string;
 }
 
 export interface ExtractedProfile {
@@ -55,6 +56,7 @@ export interface ExtractedProfile {
   username: string;
   full_name: string;
   snippet: string;
+  photo_url?: string;
 }
 
 export interface HunterEmailResult {

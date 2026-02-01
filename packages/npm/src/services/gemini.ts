@@ -3,14 +3,14 @@
 // ==============================================================================
 
 import { GoogleGenerativeAI, GenerativeModel } from '@google/generative-ai';
-import { 
-  ExtractedProfile, 
-  GeneratedDorks, 
-  GeneratedEmail, 
-  Platform, 
-  ProspectInfo, 
-  SearchStrategy, 
-  SerpResult 
+import {
+  ExtractedProfile,
+  GeneratedDorks,
+  GeneratedEmail,
+  Platform,
+  ProspectInfo,
+  SearchStrategy,
+  SerpResult
 } from '../types';
 
 let genAI: GoogleGenerativeAI | null = null;
@@ -39,7 +39,7 @@ function getModel(): GenerativeModel {
  */
 export async function generateSearchStrategy(query: string): Promise<SearchStrategy> {
   const m = getModel();
-  
+
   const prompt = `Plan a search strategy to find prospects for: "${query}"
 
 Available platforms: linkedin, twitter, instagram, github, peerlist, dribbble, behance, medium, producthunt, threads, bluesky.
@@ -91,7 +91,7 @@ Return ONLY valid JSON:
  */
 export async function extractCompanyDomain(snippet: string): Promise<string | null> {
   const m = getModel();
-  
+
   const prompt = `Extract the official company website domain from this professional bio/snippet.
     
 Snippet: "${snippet}"
@@ -126,7 +126,7 @@ Domain:`;
  */
 export async function generateDorks(query: string, platforms: Platform[]): Promise<GeneratedDorks> {
   const m = getModel();
-  
+
   const prompt = `You are an expert at writing Google Dorks to find people's social media profiles.
 
 User wants to find: "${query}"
@@ -168,7 +168,7 @@ export async function extractProfiles(
   targetCount: number
 ): Promise<ExtractedProfile[]> {
   const m = getModel();
-  
+
   const prompt = `Analyze these search results and extract profile information.
 
 Platform: ${platform}
@@ -183,6 +183,7 @@ For each profile, extract:
 - username: extracted from URL
 - full_name: if visible in title/snippet
 - snippet: the search result snippet
+- photo_url: the 'thumbnail' from the search result (raw URL) or null if none
 
 Return ONLY valid JSON array, no other text:
 [
@@ -191,7 +192,8 @@ Return ONLY valid JSON array, no other text:
     "profile_url": "...",
     "username": "...",
     "full_name": "...",
-    "snippet": "..."
+    "snippet": "...",
+    "photo_url": "..."
   }
 ]
 
@@ -220,7 +222,7 @@ export async function generatePersonalizedMessage(
   prospect: ProspectInfo
 ): Promise<string> {
   const m = getModel();
-  
+
   const prompt = `You are writing a personal outreach message on behalf of someone. Your goal is to write something that sounds GENUINELY HUMAN - like a real person texting someone they want to connect with.
 
 === ABOUT THE SENDER (WHO YOU'RE WRITING FOR) ===
@@ -267,7 +269,7 @@ export async function generateEmail(
   prospect: ProspectInfo & { email: string }
 ): Promise<GeneratedEmail> {
   const m = getModel();
-  
+
   const prompt = `You are writing a cold outreach email on behalf of someone. Your goal is to write something that sounds GENUINELY HUMAN - like a real person would write, not a marketing template.
 
 === ABOUT THE SENDER (WHO YOU'RE WRITING FOR) ===

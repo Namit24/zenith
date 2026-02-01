@@ -1,6 +1,23 @@
+"use client";
+
 import { LinkedInIcon, TwitterIcon, GitHubIcon } from "./Icons";
 import { ExternalLink, Filter, Download, Search } from "lucide-react";
 import { Prospect } from "@/types";
+
+// Avatar component - uses ui-avatars.com which never fails
+function ProspectAvatar({ photoUrl, name, username }: { photoUrl?: string | null; name?: string | null; username?: string | null }) {
+    const displayName = name || username || 'User';
+    // Always use ui-avatars.com - simple and reliable
+    const avatarUrl = photoUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=e7e5e4&color=78716c&bold=true&size=128`;
+
+    return (
+        <img
+            src={avatarUrl}
+            alt={username || "Profile"}
+            className="h-9 w-9 rounded-full ring-2 ring-white shadow-sm object-cover"
+        />
+    );
+}
 
 interface ProspectsListProps {
     prospects: Prospect[];
@@ -53,9 +70,11 @@ export function ProspectsList({ prospects, onAction }: ProspectsListProps) {
                                     </td>
                                     <td className="px-6 py-4">
                                         <div className="flex items-center gap-3">
-                                            <div className="h-9 w-9 rounded-full bg-stone-200 ring-2 ring-white shadow-sm flex items-center justify-center font-bold text-stone-500 text-xs">
-                                                {prospect.full_name ? prospect.full_name.substring(0, 2).toUpperCase() : (prospect.username ? prospect.username.substring(0, 2).toUpperCase() : "??")}
-                                            </div>
+                                            <ProspectAvatar 
+                                                photoUrl={prospect.photo_url} 
+                                                name={prospect.full_name} 
+                                                username={prospect.username} 
+                                            />
                                             <span className="text-sm font-bold text-stone-900 group-hover:text-black">{prospect.full_name || prospect.username || "Unknown"}</span>
                                         </div>
                                     </td>

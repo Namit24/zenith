@@ -45,6 +45,15 @@ export async function getTwitterNumericId(username: string): Promise<string | nu
 }
 
 /**
+ * Get profile photo URL for any platform using ui-avatars.com
+ * Always works, never 404s, generates nice avatars from name
+ */
+export function getProfilePhotoUrl(fullName?: string | null, username?: string | null): string {
+    const displayName = fullName || username || 'User';
+    return `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=e7e5e4&color=78716c&bold=true&size=128`;
+}
+
+/**
  * Generate Twitter DM deep link
  */
 export function generateTwitterDMLink(

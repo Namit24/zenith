@@ -9,6 +9,27 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 // User requested specifically to use this model
 const model = genAI.getGenerativeModel({ model: 'gemma-3-27b-it' });
 
+// ==============================================================================
+// WRITING STYLE GUIDE - Applied to all generated messages
+// ==============================================================================
+const WRITING_STYLE_RULES = `
+=== WRITING STYLE REQUIREMENTS ===
+• Use clear, simple language.
+• Be spartan and informative.
+• Use short, impactful sentences.
+• Use active voice. Avoid passive voice.
+• Focus on practical, actionable insights.
+• Use "you" and "your" to directly address the reader.
+• NEVER use em dashes anywhere. Use commas, periods, or semicolons instead.
+• Avoid constructions like "not just this, but also this".
+• Avoid metaphors and clichés.
+• Avoid generalizations.
+• Avoid common setup language like "in conclusion", "in closing", etc.
+• Avoid unnecessary adjectives and adverbs.
+• Avoid hashtags.
+• NEVER use these words: can, may, just, that, very, really, literally, actually, certainly, probably, basically, could, maybe, delve, embark, enlightening, esteemed, shed light, craft, crafting, imagine, realm, game-changer, unlock, discover, skyrocket, abyss, not alone, in a world where, revolutionize, disruptive, utilize, utilizing, dive deep, tapestry, illuminate, unveil, pivotal, intricate, elucidate, hence, furthermore, realm, however, harness, exciting, groundbreaking, cutting-edge, remarkable, it remains to be seen, glimpse into, navigating, landscape, stark, testament, in summary, in conclusion, moreover, boost, skyrocketing, opened up, powerful, inquiries, ever-evolving
+`;
+
 interface SearchStrategy {
     platforms: Platform[];
     reasoning: string;
@@ -32,17 +53,17 @@ function safeJsonParse<T>(text: string, fallback?: T): T {
             .replace(/,\s*]/g, ']')           // Remove trailing commas before ]
             .replace(/[\x00-\x1F\x7F]/g, ' ') // Remove control characters
             .trim();
-        
+
         return JSON.parse(jsonStr) as T;
     } catch (parseError) {
         // Try a more aggressive fix for unescaped quotes in string values
         // This handles cases like: "key": "value with -"unescaped" quotes"
         try {
             let fixedJson = jsonMatch[0];
-            
+
             // Remove trailing commas
             fixedJson = fixedJson.replace(/,(\s*[}\]])/g, '$1');
-            
+
             // Extract each line and fix quote issues within values
             const lines = fixedJson.split('\n');
             const fixedLines = lines.map(line => {
@@ -56,11 +77,11 @@ function safeJsonParse<T>(text: string, fallback?: T): T {
                 }
                 return line;
             });
-            
+
             fixedJson = fixedLines.join('\n')
                 .replace(/,(\s*[}\]])/g, '$1')  // Remove trailing commas again
                 .replace(/[\x00-\x1F\x7F]/g, ' ');
-            
+
             return JSON.parse(fixedJson) as T;
         } catch (secondError) {
             console.error('[Gemini] JSON parse error:', parseError);
@@ -98,12 +119,12 @@ Return ONLY valid JSON:
     try {
         const result = await model.generateContent(prompt);
         const text = result.response.text();
-        
+
         const data = safeJsonParse<{ platforms?: Platform[]; reasoning?: string }>(text, {
             platforms: ['linkedin', 'twitter'],
             reasoning: 'AI failed to plan, using defaults.'
         });
-        
+
         // Validate platforms are valid strings
         return {
             platforms: data.platforms || ['linkedin', 'twitter'],
@@ -188,12 +209,12 @@ Return ONLY valid JSON (no trailing commas):
 
     // Create fallback dorks - extract likely name from query
     const fallbackDorks: GeneratedDorks = {};
-    
+
     // Try to extract a name from the query (simple heuristic)
-    const nameMatch = query.match(/(?:find|about|contact|reach)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/i) 
+    const nameMatch = query.match(/(?:find|about|contact|reach)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/i)
         || query.match(/([A-Z][a-z]+\s+[A-Z][a-z]+)/);
     const extractedName = nameMatch ? nameMatch[1] : query;
-    
+
     for (const platform of platforms) {
         const siteMap: Record<string, string> = {
             linkedin: 'linkedin.com/in/',
@@ -236,6 +257,7 @@ For each profile, extract:
 - username: extracted from URL
 - full_name: if visible in title/snippet
 - snippet: the search result snippet
+- photo_url: use the 'thumbnail' field from the search result if available, otherwise null
 
 Return ONLY valid JSON array, no other text:
 [
@@ -244,7 +266,8 @@ Return ONLY valid JSON array, no other text:
     "profile_url": "...",
     "username": "...",
     "full_name": "...",
-    "snippet": "..."
+    "snippet": "...",
+    "photo_url": "..."
   }
 ]
 
@@ -253,7 +276,19 @@ If no valid profiles found, return empty array: []`;
     const result = await model.generateContent(prompt);
     const text = result.response.text();
 
-    return safeJsonParse<ExtractedProfile[]>(text, []);
+    // Parse AI response and merge with actual thumbnails from SERP results
+    const profiles = safeJsonParse<ExtractedProfile[]>(text, []);
+    
+    // Enhance with actual thumbnail URLs from the original SERP results
+    return profiles.map(profile => {
+        // Find matching SERP result by URL
+        const matchingSerpResult = serpResults.find(sr => sr.link === profile.profile_url);
+        return {
+            ...profile,
+            // Prefer the actual thumbnail from SERP, fallback to AI-extracted
+            photo_url: matchingSerpResult?.thumbnail || profile.photo_url || undefined
+        };
+    });
 }
 
 /**
@@ -268,6 +303,8 @@ export async function generatePersonalizedMessage(
     }
 ): Promise<string> {
     const prompt = `You are writing a personal outreach message on behalf of someone. Your goal is to write something that sounds GENUINELY HUMAN - like a real person texting someone they want to connect with.
+
+${WRITING_STYLE_RULES}
 
 === ABOUT THE SENDER (WHO YOU'RE WRITING FOR) ===
 ${userAboutMe}
@@ -345,6 +382,8 @@ export async function generateEmail(
     }
 ): Promise<{ subject: string; body: string }> {
     const prompt = `You are writing a cold outreach email on behalf of someone. Your goal is to write something that sounds GENUINELY HUMAN - like a real person would write, not a marketing template.
+
+${WRITING_STYLE_RULES}
 
 === ABOUT THE SENDER (WHO YOU'RE WRITING FOR) ===
 ${userAboutMe}
@@ -454,6 +493,8 @@ export async function generateFollowupEmail(
     const isLastAttempt = followupNumber === 2;
 
     const prompt = `You are writing a follow-up email. The original email was sent but got no reply. Write a GENUINE, NON-PUSHY follow-up.
+
+${WRITING_STYLE_RULES}
 
 === ORIGINAL EMAIL THAT WAS SENT ===
 Subject: ${originalSubject}

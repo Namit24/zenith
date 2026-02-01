@@ -10,7 +10,18 @@ interface SerpAPIResponse {
         link: string;
         snippet?: string;
         position: number;
+        thumbnail?: string;
+        rich_snippet?: {
+            top?: {
+                detected_extensions?: {
+                    profile_image?: string;
+                };
+            };
+        };
     }>;
+    knowledge_graph?: {
+        header_images?: Array<{ image: string }>;
+    };
     error?: string;
 }
 
@@ -51,6 +62,7 @@ export async function executeSearch(query: string, numResults: number = 10): Pro
             link: item.link,
             snippet: item.snippet || '',
             position: item.position,
+            thumbnail: item.thumbnail || item.rich_snippet?.top?.detected_extensions?.profile_image || null,
         }));
     } catch (error) {
         console.error('SerpAPI search failed:', error);
