@@ -7,9 +7,17 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from "@/components/ui/popover";
-import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
-import { Bell } from "lucide-react";
+import {
+    Bell,
+    MessageCircle,
+    Send,
+    Clock,
+    X,
+    Sparkles,
+    Mail
+} from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface Notification {
     id: string;
@@ -19,6 +27,7 @@ interface Notification {
     prospect_id: string | null;
     campaign_id: string | null;
     created_at: string;
+    read?: boolean;
     prospect?: {
         full_name: string | null;
         email: string | null;
@@ -29,7 +38,7 @@ interface Notification {
 export function NotificationBell() {
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [open, setOpen] = useState(false);
-    const [loading, setLoading] = useState(false);
+    const [isHovered, setIsHovered] = useState(false);
 
     const fetchNotifications = useCallback(async () => {
         try {
@@ -51,7 +60,9 @@ export function NotificationBell() {
     }, [fetchNotifications]);
 
     // Optimistic delete single notification
-    const dismissNotification = async (id: string) => {
+    const dismissNotification = async (id: string, e: React.MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
         setNotifications((prev) => prev.filter((n) => n.id !== id));
         try {
             await fetch(`/api/notifications?id=${id}`, { method: "DELETE" });
@@ -76,26 +87,26 @@ export function NotificationBell() {
     const getIcon = (type: string) => {
         switch (type) {
             case "reply_received":
-                return "💬";
+                return <MessageCircle className="w-4 h-4 text-sea" />;
             case "followup_sent":
-                return "📤";
+                return <Send className="w-4 h-4 text-ocean" />;
             case "followup_reminder":
-                return "⏰";
+                return <Clock className="w-4 h-4 text-sun" />;
             default:
-                return "🔔";
+                return <Sparkles className="w-4 h-4 text-ink/60" />;
         }
     };
 
-    const getTypeColor = (type: string) => {
+    const getBgColor = (type: string) => {
         switch (type) {
             case "reply_received":
-                return "bg-green-100 text-green-800";
+                return "bg-sea/10";
             case "followup_sent":
-                return "bg-blue-100 text-blue-800";
+                return "bg-ocean/10";
             case "followup_reminder":
-                return "bg-orange-100 text-orange-800";
+                return "bg-sun/10";
             default:
-                return "bg-gray-100 text-gray-800";
+                return "bg-ink/5";
         }
     };
 
@@ -108,10 +119,12 @@ export function NotificationBell() {
         const diffDays = Math.floor(diffMs / 86400000);
 
         if (diffMins < 1) return "just now";
-        if (diffMins < 60) return `${diffMins}m ago`;
-        if (diffHours < 24) return `${diffHours}h ago`;
-        return `${diffDays}d ago`;
+        if (diffMins < 60) return `${diffMins}m`;
+        if (diffHours < 24) return `${diffHours}h`;
+        return `${diffDays}d`;
     };
+
+    const unreadCount = notifications.length;
 
     return (
         <Popover open={open} onOpenChange={setOpen}>
@@ -119,86 +132,110 @@ export function NotificationBell() {
                 <Button
                     variant="ghost"
                     size="icon"
-                    className="relative w-9 h-9 rounded-full text-ink/40 hover:text-ink/80 hover:bg-white/60"
+                    className={cn(
+                        "relative w-9 h-9 rounded-full transition-all duration-300",
+                        open ? "bg-white/80 text-ink shadow-sm" : "text-ink/60 hover:text-ink hover:bg-white/60"
+                    )}
                 >
-                    <Bell className="w-4 h-4" />
-                    {notifications.length > 0 && (
-                        <span className="absolute top-1 right-1 bg-sea text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center border border-white">
-                            {notifications.length > 9 ? "9+" : notifications.length}
-                        </span>
+                    <Bell className={cn("w-4 h-4 transition-transform duration-500", open && "rotate-12 scale-110")} />
+                    {unreadCount > 0 && (
+                        <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-coral rounded-full shadow-[0_0_8px_rgba(220,38,38,0.5)] animate-pulse" />
                     )}
                 </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-80 p-0" align="end">
-                <div className="flex items-center justify-between px-4 py-3 border-b">
-                    <h3 className="font-semibold">Notifications</h3>
-                    {notifications.length > 0 && (
+            <PopoverContent
+                className="w-[380px] p-0 mr-4 mt-2 bg-white/80 backdrop-blur-xl border border-white/20 shadow-glass rounded-xl overflow-hidden"
+                align="end"
+                sideOffset={8}
+            >
+                <div className="flex items-center justify-between px-4 py-3 border-b border-ink/5 bg-white/50">
+                    <div className="flex items-center gap-2">
+                        <h3 className="font-display font-semibold text-sm text-ink">Notifications</h3>
+                        {unreadCount > 0 && (
+                            <span className="bg-ink/5 text-ink/60 text-[10px] font-mono px-1.5 py-0.5 rounded-full">
+                                {unreadCount}
+                            </span>
+                        )}
+                    </div>
+                    {unreadCount > 0 && (
                         <Button
                             variant="ghost"
                             size="sm"
-                            className="text-xs text-gray-500 hover:text-gray-700"
+                            className="h-auto p-0 text-xs text-ink/40 hover:text-coral transition-colors font-medium flex items-center gap-1"
                             onClick={clearAll}
                         >
-                            Clear all
+                            <span className="text-[10px] uppercase tracking-wider">Clear all</span>
                         </Button>
                     )}
                 </div>
-                <div className="max-h-96 overflow-y-auto">
+
+                <div className="max-h-[400px] overflow-y-auto custom-scrollbar">
                     {notifications.length === 0 ? (
-                        <div className="p-8 text-center text-gray-500">
-                            <span className="text-2xl block mb-2">🎉</span>
-                            <p>You're all caught up!</p>
+                        <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
+                            <div className="w-12 h-12 rounded-full bg-ink/5 flex items-center justify-center mb-3">
+                                <Mail className="w-5 h-5 text-ink/20" />
+                            </div>
+                            <p className="text-sm font-medium text-ink/60">All caught up</p>
+                            <p className="text-xs text-ink/40 mt-1 max-w-[200px]">
+                                No new notifications at the moment.
+                            </p>
                         </div>
                     ) : (
-                        notifications.map((notification) => (
-                            <div
-                                key={notification.id}
-                                className="p-3 border-b hover:bg-gray-50 transition-colors"
-                            >
-                                <div className="flex items-start gap-3">
-                                    <span className="text-lg flex-shrink-0">
+                        <div className="divide-y divide-ink/5">
+                            {notifications.map((notification) => (
+                                <div
+                                    key={notification.id}
+                                    className="group relative flex items-start gap-4 p-4 hover:bg-white/60 transition-colors duration-200"
+                                >
+                                    {/* Icon Bubble */}
+                                    <div className={cn(
+                                        "flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center border border-white/50 shadow-sm",
+                                        getBgColor(notification.type)
+                                    )}>
                                         {getIcon(notification.type)}
-                                    </span>
-                                    <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2 mb-1">
-                                            <span
-                                                className={`text-xs px-1.5 py-0.5 rounded ${getTypeColor(
-                                                    notification.type
-                                                )}`}
-                                            >
-                                                {notification.type.replace("_", " ")}
+                                    </div>
+
+                                    {/* Content */}
+                                    <div className="flex-1 min-w-0 pt-0.5">
+                                        <div className="flex items-center justify-between gap-2 mb-1">
+                                            <span className="text-xs font-medium text-ink/50 uppercase tracking-tight">
+                                                {notification.type.replace(/_/g, " ")}
                                             </span>
-                                            <span className="text-xs text-gray-400">
+                                            <span className="text-[10px] font-mono text-ink/30 whitespace-nowrap">
                                                 {formatTime(notification.created_at)}
                                             </span>
                                         </div>
-                                        <p className="text-sm font-medium truncate">
+
+                                        <h4 className="text-sm font-medium text-ink leading-tight mb-1">
                                             {notification.title}
-                                        </p>
-                                        <p className="text-xs text-gray-600 truncate">
+                                        </h4>
+                                        <p className="text-xs text-ink/60 leading-relaxed line-clamp-2">
                                             {notification.message}
                                         </p>
-                                        <div className="flex items-center gap-2 mt-2">
-                                            {notification.campaign_id && (
-                                                <Link
-                                                    href={`/campaign/${notification.campaign_id}`}
-                                                    className="text-xs text-blue-600 hover:underline"
-                                                    onClick={() => setOpen(false)}
-                                                >
-                                                    View Campaign
-                                                </Link>
-                                            )}
-                                            <button
-                                                onClick={() => dismissNotification(notification.id)}
-                                                className="text-xs text-gray-400 hover:text-gray-600"
+
+                                        {notification.campaign_id && (
+                                            <Link
+                                                href={`/dashboard/campaign/${notification.campaign_id}`}
+                                                className="inline-flex items-center gap-1 mt-2 text-xs font-medium text-sea hover:text-sea/80 transition-colors group/link"
+                                                onClick={() => setOpen(false)}
                                             >
-                                                Dismiss
-                                            </button>
-                                        </div>
+                                                View Campaign
+                                                <Send className="w-3 h-3 transition-transform group-hover/link:translate-x-0.5" />
+                                            </Link>
+                                        )}
                                     </div>
+
+                                    {/* Dismiss Button - Visible on Group Hover */}
+                                    <button
+                                        onClick={(e) => dismissNotification(notification.id, e)}
+                                        className="opacity-0 group-hover:opacity-100 absolute top-2 right-2 p-1.5 rounded-full text-ink/20 hover:text-coral hover:bg-coral/10 transition-all"
+                                        title="Dismiss"
+                                    >
+                                        <X className="w-3 h-3" />
+                                    </button>
                                 </div>
-                            </div>
-                        ))
+                            ))}
+                        </div>
                     )}
                 </div>
             </PopoverContent>

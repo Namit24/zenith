@@ -28,7 +28,7 @@ export function Sidebar() {
             fetchCampaigns();
         };
         window.addEventListener('campaign-deleted', handleCampaignDeleted);
-        
+
         return () => {
             window.removeEventListener('campaign-deleted', handleCampaignDeleted);
         };
@@ -50,7 +50,7 @@ export function Sidebar() {
         <aside className="w-80 h-full border-r border-ink/5 bg-white/30 backdrop-blur-sm flex flex-col md:relative absolute z-30 -translate-x-full md:translate-x-0" id="sidebar">
             {/* Header */}
             <div className="p-4 border-b border-ink/5 flex justify-between items-center bg-white/40">
-                <span className="text-xs font-mono text-ink font-bold uppercase tracking-widest">History</span>
+                <span className="text-m font-mono text-ink font-bold uppercase tracking-widest">History</span>
                 <Link
                     href="/dashboard"
                     className="text-ink/40 hover:text-sea transition-colors p-1 hover:bg-black/5 rounded group"
@@ -63,7 +63,7 @@ export function Sidebar() {
             {/* History List */}
             <div className="flex-1 overflow-y-auto p-3 space-y-2">
                 {campaigns.length === 0 && (
-                    <div className="text-sm text-ink/30 text-center py-4">No recent history</div>
+                    <div className="text-m text-ink/30 text-center py-4">No recent history</div>
                 )}
 
                 {campaigns.map((campaign) => (
@@ -75,7 +75,7 @@ export function Sidebar() {
                             : "hover:bg-white/50 border-transparent hover:border-ink/5 opacity-80 hover:opacity-100"
                             }`}
                     >
-                        <h3 className="text-sm font-medium text-ink truncate font-display">{campaign.query}</h3>
+                        <h3 className="text-m font-medium text-ink truncate font-display">{campaign.query}</h3>
                         <div className="flex justify-between items-center mt-2">
                             <span className="text-xs text-ink/60 font-mono">
                                 {new Date(campaign.created_at).toLocaleDateString()}
